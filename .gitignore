@@ -46,3 +46,13 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Android/Gradle related
+.gradle/
+local.properties
+/captures/
+.externalNativeBuild/
+.cxx/
+/android/.gradle/
+/android/build/
+/android/app/build/

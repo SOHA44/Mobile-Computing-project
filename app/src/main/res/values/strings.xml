@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">ASU FindBack </string>
+    <string name="title_activity_sign">SignActivity</string>
+    <string-array name="faculties">
+        <item>Choose Your Faculty</item>
+        <item>Faculty of Computer and Information Sciences</item>
+        <item>Faculty of Engineering</item>
+        <item>Faculty of Medicine</item>
+        <item>Faculty of Dentistry</item>
+        <item>Faculty of Pharmacy</item>
+        <item>Faculty of Science</item>
+        <item>Faculty of Business</item>
+        <item>Faculty of Al-Alsun</item>
+        <item>Faculty of Arts</item>
+        <item>Faculty of Education</item>
+        <item>Faculty of Law</item>
+        <item>Faculty of Mass Communication</item>
+    </string-array>
+</resources>
