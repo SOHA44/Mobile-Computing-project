@@ -88,6 +88,7 @@
             android:label="@string/title_activity_sign"
             android:theme="@style/Theme.MyApplication"
             android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>
