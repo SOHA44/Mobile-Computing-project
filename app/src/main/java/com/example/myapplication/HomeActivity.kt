@@ -248,24 +248,19 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun LoadItems(searchText:String = ""){
+
+    private fun LoadItems(searchText: String = "") {
         lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO){
+            val list = withContext(Dispatchers.IO) {
                 val dao = AppDatabase.getInstance(this@HomeActivity).itemDao()
 
-                if(searchText.isNotEmpty()){
-                    dao.searchItems(searchText)
-                }else{
-                    when(currentFilterType){
-                        "MY_LOST" -> dao.getMyLostItems(currentuserId)
-                        "MY_FOUND" -> dao.getMyFoundItems(currentuserId)
-                        "ALL_FOUND" -> dao.getAllFoundItems()
-                        "ALL_LOST" -> dao.getAllLostItems()
-                        else -> dao.getAllItems()
-                    }
-                }
+                val loader = HomeItemsLoader(dao)
+
+                loader.load(userId = currentuserId, filterType = currentFilterType, searchText = searchText)
             }
-            view(list,searchText.isNotEmpty())
+
+            view(list, searchText.isNotEmpty())
         }
     }
+
 }
