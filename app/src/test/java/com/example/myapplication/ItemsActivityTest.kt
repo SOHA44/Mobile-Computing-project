@@ -45,7 +45,7 @@ class ItemsActivityTest {
         assertEquals(0, generatedId)
         verify(itemsDao).insertItem(newItem)
     }
-    
+
     @Test
     fun emptyFieldsTest() {
         val result = ItemsActivity.validateInputs("", "", "", "", "", -1)
@@ -92,5 +92,29 @@ class ItemsActivityTest {
     fun validAddItemInputTest() {
         val result = ItemsActivity.validateInputs("Pen", "Pen Pen", "hall 1", "12/12/2026", "01000000000", 1)
         assertNull(result)
+    }
+    @Test
+    fun getItemByIdTest() = runTest {
+        val testItem = Items(
+            id = 1,
+            name = "wallet",
+            description = "Black wallet",
+            photo = "",
+            date = "12/12/2026",
+            location = "Hall 1",
+            contactInfo = "01000000000",
+            ownerUserId = userId,
+            type = "lost"
+        )
+
+        whenever(itemsDao.getItemById(1)).thenReturn(testItem)
+
+        val result = itemsDao.getItemById(1)
+
+        assertEquals(1, result?.id)
+        assertEquals("wallet", result?.name)
+        assertEquals("Black wallet", result?.description)
+
+        verify(itemsDao).getItemById(1)
     }
 }
