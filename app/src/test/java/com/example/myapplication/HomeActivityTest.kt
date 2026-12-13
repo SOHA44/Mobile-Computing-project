@@ -12,7 +12,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.whenever
 import org.mockito.kotlin.verify
 
-class HomeUnitTest {
+class HomeActivityTest {
     private var userId: Int = 1;
     @Mock
     private lateinit var itemsDao: ItemsDao
@@ -117,7 +117,7 @@ class HomeUnitTest {
         description = "Black wallet",
         photo = "",
         date = "12/12/2026",
-        location = "Cairo",
+        location = "Hall 1",
         contactInfo = "01000000000",
         ownerUserId = userId,
         type = type

@@ -19,9 +19,20 @@ import kotlinx.coroutines.withContext
 import android.app.DatePickerDialog
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import com.example.myapplication.Signinpage.Companion.validateInputs
 import java.util.Calendar
 
 class ItemsActivity : AppCompatActivity() {
+
+
+    companion object {
+        fun validateInputs(item_name: String, item_description: String, item_location: String, item_date: String, item_contact: String, item_found: Int): String? {
+            if (item_name.isEmpty() || item_description.isEmpty() || item_location.isEmpty() || item_date.isEmpty() || item_contact.isEmpty()||item_found == -1) {
+                return "Please fill all the fields"
+            }
+            return null
+        }
+    }
     private var photoPath: String = ""
     private val cameraLauncher =
         registerForActivityResult(
@@ -116,9 +127,12 @@ class ItemsActivity : AppCompatActivity() {
                 item_type="found"
             else if(item_lost.isChecked)
                 item_type="lost"
-            if (item_name.isEmpty() || item_description.isEmpty() || item_location.isEmpty() || item_date.isEmpty() || item_contact.isEmpty()||typeGroup.checkedRadioButtonId == -1) {
-                Toast.makeText(this, "Please fill all fields", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener}
+
+            val validationError = validateInputs(item_name, item_description,item_location,item_date,item_contact,typeGroup.checkedRadioButtonId)
+            if (validationError != null) {
+                Toast.makeText(this, validationError, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
              else {
 
                 lifecycleScope.launch {
