@@ -1,4 +1,3 @@
-
 package com.example.myapplication
 
 import android.content.Intent
@@ -18,6 +17,55 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class NotificationActivity : AppCompatActivity() {
+
+    companion object{
+        suspend fun loadNotifications(
+            userId: Int,
+            notificationDao: NotificationDao
+        ): Pair<List<NotificationEntity>, Int> {
+
+            val notifications = notificationDao.getNotificationsForUser(userId)
+
+            val unread = notificationDao.getUnreadCount(userId)
+
+            return Pair(notifications, unread)
+        }
+
+        fun filterNotifications(
+            notifications: List<NotificationEntity>,
+            showUnreadOnly: Boolean
+        ): List<NotificationEntity> {
+
+            return if (showUnreadOnly) {
+                notifications.filter { !it.isRead }
+            } else {
+                notifications
+            }
+        }
+
+        fun getEmptyMessage(showUnreadOnly: Boolean): String {
+            return if (showUnreadOnly) {
+                "You're all caught up!\nNo unread notifications."
+            } else {
+                "No notifications yet.\nWe'll keep you updated!"
+            }
+        }
+
+        suspend fun markNotificationAsRead(
+            notificationId: Int,
+            userId: Int,
+            notificationDao: NotificationDao
+        ) {
+            notificationDao.markAsRead(notificationId, userId)
+        }
+
+        suspend fun markAllNotificationsAsRead(
+            userId: Int,
+            notificationDao: NotificationDao
+        ) {
+            notificationDao.markAllAsRead(userId)
+        }
+    }
 
     private lateinit var adapter: NotificationAdapter
     private lateinit var recyclerView: RecyclerView
@@ -54,12 +102,13 @@ class NotificationActivity : AppCompatActivity() {
 
                 // Mark notification as read
                 withContext(Dispatchers.IO) {
-                    AppDatabase.getInstance(applicationContext)
-                        .notificationDao()
-                        .markAsRead(
-                            notificationId = notification.id,
-                            userId = userId
-                        )
+                    val dao = AppDatabase.getInstance(applicationContext).notificationDao()
+
+                    markNotificationAsRead(
+                        notification.id,
+                        userId,
+                        dao
+                    )
                 }
 
                 // Refresh unread count and list
@@ -127,9 +176,8 @@ class NotificationActivity : AppCompatActivity() {
 
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
-                        AppDatabase.getInstance(applicationContext)
-                            .notificationDao()
-                            .markAllAsRead(userId)
+                        val dao = AppDatabase.getInstance(applicationContext).notificationDao()
+                        markAllNotificationsAsRead(userId, dao)
                     }
 
                     loadNotifications()
@@ -163,10 +211,7 @@ class NotificationActivity : AppCompatActivity() {
                 val dao = AppDatabase.getInstance(applicationContext)
                     .notificationDao()
 
-                val notifications = dao.getNotificationsForUser(userId)
-                val unread = dao.getUnreadCount(userId)
-
-                Pair(notifications, unread)
+                loadNotifications(userId, dao)
             }
 
             val allNotifications = result.first
@@ -174,12 +219,10 @@ class NotificationActivity : AppCompatActivity() {
 
             unreadCount.text = unread.toString()
 
-            val displayedNotifications =
-                if (showUnreadOnly) {
-                    allNotifications.filter { !it.isRead }
-                } else {
-                    allNotifications
-                }
+            val displayedNotifications = filterNotifications(
+                allNotifications,
+                showUnreadOnly
+            )
 
             adapter.submitList(displayedNotifications)
 
@@ -192,11 +235,7 @@ class NotificationActivity : AppCompatActivity() {
                 if (isEmpty) View.GONE else View.VISIBLE
 
             if (isEmpty) {
-                emptyView.text = if (showUnreadOnly) {
-                    "You're all caught up!\nNo unread notifications."
-                } else {
-                    "No notifications yet.\nWe'll keep you updated!"
-                }
+                emptyView.text = getEmptyMessage(showUnreadOnly)
             }
         }
     }

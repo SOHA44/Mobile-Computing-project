@@ -22,6 +22,24 @@ import android.widget.Toast
 
 
 class ItemActivity : AppCompatActivity() {
+
+    companion object{
+
+        suspend fun loadItem(
+            itemId: Int,
+            itemsDao: ItemsDao
+        ): Items?{
+            return itemsDao.getItemById(itemId)
+        }
+
+        fun getItemTypeLabel(type: String): String {
+            return if (type == "lost") {
+                "Lost Item"
+            } else {
+                "Found Item"
+            }
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -47,7 +65,7 @@ class ItemActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val itemData = withContext(Dispatchers.IO) {
-                db.itemDao().getItemById(itemId)
+                loadItem(itemId, db.itemDao())
             }
             if (itemData == null) {
                 Toast.makeText(this@ItemActivity, "Item not found", Toast.LENGTH_SHORT).show()
@@ -59,11 +77,7 @@ class ItemActivity : AppCompatActivity() {
             item_location.text = "Location: ${itemData.location}"
             item_date.text = "Date: ${itemData.date}"
             item_contact.text = "Contact: ${itemData.contactInfo}"
-            item_type.text = if (itemData.type == "lost") {
-                "Lost Item"
-            } else {
-                "Found Item"
-            }
+            item_type.text = getItemTypeLabel(itemData.type)
             val photo = itemData.photo
             if (photo.isNotEmpty()) {
                 if (photo.startsWith("content://")) {
