@@ -1,6 +1,7 @@
 
 package com.example.myapplication
 
+import com.google.common.math.Stats
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,7 +30,7 @@ class ClaimDaoTest {
         id = id,
         itemId = itemId,
         claimantUserId = userId,
-        claimantName = "Ahmed",
+        claimantName = "Khalid",
         message = "This item belongs to me",
         status = status
     )
@@ -138,7 +139,7 @@ class ClaimDaoTest {
     fun getClaimsForOwnerTest() = runTest {
         val claims = listOf(
             sampleClaim(itemId = 10),
-            sampleClaim(id = 2, itemId = 20)
+            sampleClaim(id = 2,itemId = 20)
         )
 
         whenever(claimDao.getClaimsForOwner(1)).thenReturn(claims)
@@ -152,12 +153,12 @@ class ClaimDaoTest {
 
     @Test
     fun rejectOtherTest() = runTest {
-        val itemId = 10
+        val itemid = 10
         val acceptedClaimId = 1
 
-        claimDao.rejectOther(itemId, acceptedClaimId)
+        claimDao.rejectOther(itemid, acceptedClaimId)
 
-        verify(claimDao).rejectOther(itemId, acceptedClaimId)
+        verify(claimDao).rejectOther(itemid, acceptedClaimId)
     }
 
     @Test
