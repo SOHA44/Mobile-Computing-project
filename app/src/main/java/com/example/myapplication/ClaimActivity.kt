@@ -12,6 +12,55 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ClaimActivity : AppCompatActivity() {
+
+    companion object{
+        fun validateMessage(message: String): String? {
+            if (message.isEmpty()) {
+                return "Enter your message"
+            }
+            return null
+        }
+
+        suspend fun submitClaim(
+            item: Items,
+            userId: Int,
+            userName: String,
+            message: String,
+            claimDao: claim_dao,
+            notificationDao: NotificationDao
+        ) {
+            val claim = Claim(
+                itemId = item.id,
+                claimantUserId = userId,
+                claimantName = userName,
+                message = message
+            )
+
+            claimDao.insertClaim(claim)
+
+            val claimantNotification = NotificationEntity(
+                userId = userId,
+                title = "Claim Submitted Successfully",
+                message = "Your claim for '${item.name}' has been submitted. Please wait for the owner's response.",
+                type = "CLAIM_SUBMITTED",
+                itemId = item.id
+            )
+
+            notificationDao.insertNotification(claimantNotification)
+
+            val ownerNotification = NotificationEntity(
+                userId = item.ownerUserId,
+                title = "New Claim Request",
+                message = "$userName has requested your item: ${item.name}. Please review the request.",
+                type = "CLAIM_REQUEST",
+                itemId = item.id
+            )
+            notificationDao.insertNotification(ownerNotification)
+        }
+
+    }
+
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_claim)
@@ -43,9 +92,10 @@ class ClaimActivity : AppCompatActivity() {
             tvClaimItem.text = "${item.name} (ID: ${item.id})"
 
             submitButton.setOnClickListener {
-                val message = messageInput.text.toString().trim()
+                val message = messageInput.text.toString()
+                val validationError = validateMessage(message)
                 if (message.isEmpty()) {
-                    messageInput.error = "Enter your message"
+                    messageInput.error = validationError
                     return@setOnClickListener
                 }
                 if (item.ownerUserId == userId) {
@@ -56,34 +106,17 @@ class ClaimActivity : AppCompatActivity() {
                 submitButton.isEnabled = false
                 lifecycleScope.launch {
                     try {
+                        val db = AppDatabase.getInstance(this@ClaimActivity)
+
                         withContext(Dispatchers.IO) {
-                            val db = AppDatabase.getInstance(this@ClaimActivity)
-                            // 1. Save the claim
-                            val claim = Claim(
-                                itemId = itemId,
-                                claimantUserId = userId,
-                                claimantName = userName,
-                                message = message
+                            submitClaim(
+                                item,
+                                userId,
+                                userName,
+                                message.trim(),
+                                db.claimDao(),
+                                db.notificationDao()
                             )
-                            db.claimDao().insertClaim(claim)
-                            // 2. Notify the claimant
-                            val claimantNotification = NotificationEntity(
-                                userId = userId,
-                                title = "Claim Submitted Successfully",
-                                message = "Your claim for '${item.name}' has been submitted. Please wait for the owner's response.",
-                                type = "CLAIM_SUBMITTED",
-                                itemId = itemId
-                            )
-                            db.notificationDao().insertNotification(claimantNotification)
-                            // 3. Notify the item owner
-                            val ownerNotification = NotificationEntity(
-                                userId = item.ownerUserId,
-                                title = "New Claim Request",
-                                message = "$userName has requested your item: ${item.name}. Please review the request.",
-                                type = "CLAIM_REQUEST",
-                                itemId = itemId
-                            )
-                            db.notificationDao().insertNotification(ownerNotification)
                         }
                         Toast.makeText(
                             this@ClaimActivity, "Claim submitted successfully", Toast.LENGTH_SHORT).show()
