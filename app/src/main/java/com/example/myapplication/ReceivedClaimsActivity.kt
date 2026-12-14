@@ -18,6 +18,88 @@ import android.widget.Toast
 
 class ReceivedClaimsActivity : AppCompatActivity() {
 
+    companion object {
+        suspend fun loadReceivedClaims(
+            userId: Int,
+            claimDao: claim_dao,
+            itemsDao: ItemsDao
+        ): List<Map<String, Any>> {
+            val claims = claimDao.getClaimsForOwner(userId)
+            val list = mutableListOf<Map<String, Any>>()
+
+            for (claim in claims) {
+                val item = itemsDao.getItemById(claim.itemId)
+                if (item != null) {
+                    val claimData = mapOf(
+                        "photo" to item.photo,
+                        "itemName" to item.name,
+                        "claimantName" to claim.claimantName,
+                        "message" to claim.message,
+                        "status" to claim.status,
+                        "acceptData" to claim,
+                        "rejectData" to claim
+                    )
+                    list.add(claimData)
+                }
+            }
+            return list
+        }
+
+        suspend fun acceptClaim(
+            claim: Claim,
+            claimDao: claim_dao,
+            notificationDao: NotificationDao
+        ) {
+            val otherPendingClaims = claimDao.getClaimsForItem(claim.itemId)
+                .filter { it.id != claim.id && it.status == "PENDING" }
+
+            claimDao.updateClaimStatus(claim.id, "ACCEPTED")
+
+            claimDao.rejectOther(claim.itemId, claim.id)
+
+            for (otherClaim in otherPendingClaims) {
+
+                val notification = NotificationEntity(
+                    userId = otherClaim.claimantUserId,
+                    title = "Claim Rejected",
+                    message = "Unfortunately, your claim for this item was rejected because another claim was accepted.",
+                    type = "CLAIM_REJECTED",
+                    itemId = otherClaim.itemId
+                )
+
+                notificationDao.insertNotification(notification)
+            }
+
+            val acceptedNotification = NotificationEntity(
+                userId = claim.claimantUserId,
+                title = "Claim Accepted",
+                message = "Good news! Your claim for this item has been accepted.",
+                type = "CLAIM_ACCEPTED",
+                itemId = claim.itemId
+            )
+
+            notificationDao.insertNotification(acceptedNotification)
+        }
+
+        suspend fun rejectClaim(
+            claim: Claim,
+            claimDao: claim_dao,
+            notificationDao: NotificationDao
+        ){
+            claimDao.updateClaimStatus(claim.id, "REJECTED")
+
+            val notification = NotificationEntity(
+                userId = claim.claimantUserId,
+                title = "Claim Rejected",
+                message = "Unfortunately, your claim for this item has been rejected.",
+                type = "CLAIM_REJECTED",
+                itemId = claim.itemId
+            )
+
+            notificationDao.insertNotification(notification)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_received_claims)
@@ -36,29 +118,11 @@ class ReceivedClaimsActivity : AppCompatActivity() {
             val list = withContext(Dispatchers.IO) {
                 val db = AppDatabase.getInstance(this@ReceivedClaimsActivity)
 
-                val claims = db.claimDao().getClaimsForOwner(userId)
-
-                val list = mutableListOf<Map<String, Any>>()
-
-                for (claim in claims) {
-
-                    val item = db.itemDao().getItemById(claim.itemId)
-
-                    if (item != null) {
-                        val claimData = mapOf(
-                            "photo" to item.photo,
-                            "itemName" to item.name,
-                            "claimantName" to claim.claimantName,
-                            "message" to claim.message,
-                            "status" to claim.status,
-                            "acceptData" to claim,
-                            "rejectData" to claim
-                        )
-
-                        list.add(claimData)
-                    }
-                }
-                list
+                loadReceivedClaims(
+                    userId,
+                    db.claimDao(),
+                    db.itemDao()
+                )
             }
 
             if (list.isEmpty()) {
@@ -129,39 +193,12 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         val db = AppDatabase.getInstance(this@ReceivedClaimsActivity)
-                                        // 1. Get other pending claims for the same item
-                                        val otherPendingClaims = db.claimDao()
-                                            .getClaimsForItem(claim.itemId)
-                                            .filter { it.id != claim.id && it.status == "PENDING" }
 
-                                        // 2. Accept the selected claim
-                                        db.claimDao().updateClaimStatus(claim.id, "ACCEPTED")
-
-                                        // 3. Reject the other pending claims
-                                        db.claimDao().rejectOther(claim.itemId, claim.id)
-
-                                        // 4. Notify users whose claims were automatically rejected
-                                        for (otherClaim in otherPendingClaims) {
-                                            val notification = NotificationEntity(
-                                                userId = otherClaim.claimantUserId,
-                                                title = "Claim Rejected",
-                                                message = "Unfortunately, your claim for this item was rejected because another claim was accepted.",
-                                                type = "CLAIM_REJECTED",
-                                                itemId = otherClaim.itemId
-                                            )
-
-                                            db.notificationDao().insertNotification(notification)
-                                        }
-                                        // 5. Notify the user whose claim was accepted
-                                        val acceptedNotification = NotificationEntity(
-                                            userId = claim.claimantUserId,
-                                            title = "Claim Accepted",
-                                            message = "Good news! Your claim for this item has been accepted.",
-                                            type = "CLAIM_ACCEPTED",
-                                            itemId = claim.itemId
+                                        acceptClaim(
+                                            claim,
+                                            db.claimDao(),
+                                            db.notificationDao()
                                         )
-
-                                        db.notificationDao().insertNotification(acceptedNotification)
                                     }
                                     Toast.makeText(this@ReceivedClaimsActivity, "Claim accepted successfully", Toast.LENGTH_SHORT).show()
                                     recreate()
@@ -183,19 +220,11 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                                     withContext(Dispatchers.IO) {
                                         val db = AppDatabase.getInstance(this@ReceivedClaimsActivity)
 
-                                        // 1. Update claim status
-                                        db.claimDao().updateClaimStatus(claim.id, "REJECTED")
-
-                                        // 2. Notify the claimant
-                                        val notification = NotificationEntity(
-                                            userId = claim.claimantUserId,
-                                            title = "Claim Rejected",
-                                            message = "Unfortunately, your claim for this item has been rejected.",
-                                            type = "CLAIM_REJECTED",
-                                            itemId = claim.itemId
+                                        rejectClaim(
+                                            claim,
+                                            db.claimDao(),
+                                            db.notificationDao()
                                         )
-
-                                        db.notificationDao().insertNotification(notification)
                                     }
 
                                     Toast.makeText(
