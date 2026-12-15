@@ -32,7 +32,7 @@ class _TasksScreenState extends State<TasksScreen> {
   // Complete Task
   void completeTask(int index) {
     setState(() {
-      tasks[index] = tasks[index] + " ✓";
+      tasks[index] = "${tasks[index]} ✓";
     });
   }
 
