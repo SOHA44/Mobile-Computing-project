@@ -28,8 +28,6 @@ import java.util.concurrent.TimeUnit
 
 class ChatAgent : AppCompatActivity() {
 
-    // GEMINI CONFIGURATION
-
     private val API_KEY = ""
     private val MODEL = "gemini-3.5-flash-lite"
 
@@ -45,8 +43,6 @@ class ChatAgent : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val maxRetries = 2
-
-    // DATABASE AND UI
 
     private lateinit var db: AppDatabase
     private lateinit var messageInput: EditText
@@ -65,44 +61,39 @@ class ChatAgent : AppCompatActivity() {
     private var currentUserId = -1
     private var originalSendButtonText = "Send"
 
-    // LANGUAGE
-
     private var lastUserMessage = ""
     private var lastUserLanguage = "English"
-
-    // PROFILE STATE
 
     private var pendingField: String? = null
     private var pendingValue: String? = null
     private var awaitingProfileConfirmation = false
 
-    // ADD ITEM STATE
-
     private var isAddingItem = false
     private var awaitingItemConfirmation = false
     private var pendingItemData = JSONObject()
 
-    // REQUEST CONTROL
-
     private var requestInProgress = false
-
-    // SYSTEM PROMPT
 
     private val SYSTEM_PROMPT = """
         You are FindBack, a friendly AI assistant inside
         a university Lost and Found application.
 
         LANGUAGE RULES:
-        - Always reply in the same language as the latest user message.
+        - Always reply in the same language as the latest
+          user message.
         - Arabic input means Arabic output.
         - English input means English output.
-        - For mixed language messages, use the dominant language.
+        - For mixed language messages, use the dominant
+          language of the user's latest message.
+        - Never change language because of database data,
+          previous messages, or internal instructions.
         - Preserve Arabic item names exactly.
         - Do not translate item names unnecessarily.
 
         PERSONALITY:
         - Friendly, natural, warm and conversational.
         - Understand informal language and spelling mistakes.
+        - Avoid robotic and repetitive replies.
         - Ask one question at a time.
         - Understand complete sentences and context.
 
@@ -111,14 +102,18 @@ class ChatAgent : AppCompatActivity() {
         1. SEARCH_ITEMS
         Search for lost or found items in the database.
         Extract the search keyword.
+        Preserve the original item name.
 
         2. UPDATE_PROFILE
         Update only the current user's name or phone.
-        Allowed fields: name, phone.
+        Allowed fields:
+        - name
+        - phone
+        Extract the field and new value.
         Always request confirmation before updating.
 
         3. CONFIRM_PROFILE
-        The user confirms the pending update.
+        The user explicitly confirms the pending update.
 
         4. CANCEL_PROFILE
         The user cancels the pending update.
@@ -136,7 +131,7 @@ class ChatAgent : AppCompatActivity() {
         are available and the user should confirm.
 
         6. CONFIRM_ADD_ITEM
-        The user confirms adding the item.
+        The user explicitly confirms adding the item.
 
         7. CANCEL_ADD_ITEM
         The user cancels adding the item.
@@ -144,21 +139,25 @@ class ChatAgent : AppCompatActivity() {
         8. CHAT
         Normal conversation.
 
-        Natural confirmations:
+        Natural confirmations include:
         yes, sure, go ahead, that's right,
         تمام، أيوه، نفذ، موافق، نعم.
 
-        Natural cancellations:
+        Natural cancellations include:
         no, cancel, never mind,
         لا، مش عايز، خلاص الغي.
 
         Do not interpret unclear messages as confirmation.
-        Never invent database records.
-        Never claim success before the application confirms it.
-        Never modify another user's data.
-        Never ask for passwords.
-        Return only valid JSON.
-        Do not use Markdown code fences.
+
+        IMPORTANT:
+        - Never invent database records.
+        - Never claim success before the application
+          confirms the operation.
+        - Never modify another user's data.
+        - Never ask for passwords.
+        - Preserve Arabic text exactly.
+        - Return only valid JSON.
+        - Do not use Markdown code fences.
 
         REQUIRED JSON FORMAT:
         {
@@ -176,8 +175,6 @@ class ChatAgent : AppCompatActivity() {
         }
     """.trimIndent()
 
-    // NATURAL RESPONSE PROMPT
-
     private val NATURAL_REPLY_PROMPT = """
         You are FindBack, an intelligent conversational
         assistant inside a Lost and Found application.
@@ -186,9 +183,13 @@ class ChatAgent : AppCompatActivity() {
         operation and must explain it to the user.
 
         LANGUAGE:
-        The required response language is explicitly provided.
+        The required response language is explicitly
+        provided in the request.
+
         You MUST use that language.
         Never switch languages.
+        Never let database field language determine
+        your response language.
 
         RULES:
         - Sound friendly and natural.
@@ -199,6 +200,7 @@ class ChatAgent : AppCompatActivity() {
         - Never claim success if the operation failed.
         - Do not repeat unnecessary details.
         - Do not return JSON.
+        - Do not return Markdown code fences.
         - Return only the message to display.
     """.trimIndent()
 
@@ -421,6 +423,7 @@ class ChatAgent : AppCompatActivity() {
             LATEST USER MESSAGE:
             $prompt
 
+            INSTRUCTIONS:
             Interpret the latest user message using
             the current application state.
             Return the correct JSON action.
@@ -530,7 +533,7 @@ class ChatAgent : AppCompatActivity() {
         )
     }
 
-    // SHARED GEMINI NETWORK REQUEST
+    // SHARED GEMINI NETWORK REQUEST WITH RETRIES
 
     private fun sendGeminiRequest(
         requestBody: JSONObject,
@@ -880,24 +883,55 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 "SEARCH_ITEMS" -> {
-                    displayMessage(
-                        reply.ifBlank { languageErrorMessage() },
-                        false
-                    )
+
+                    val keyword = json
+                        .optString("keyword")
+                        .trim()
+
+                    if (keyword.isBlank()) {
+
+                        displayMessage(
+                            reply.ifBlank {
+                                if (lastUserLanguage == "Arabic") {
+                                    "ما العنصر الذي تريد البحث عنه؟"
+                                } else {
+                                    "What item would you like me to search for?"
+                                }
+                            },
+                            false
+                        )
+
+                    } else {
+                        searchItems(keyword)
+                    }
                 }
 
                 "UPDATE_PROFILE" -> {
-                    displayMessage(
-                        reply.ifBlank { languageErrorMessage() },
-                        false
+                    requestProfileUpdate(
+                        json.optString("field"),
+                        json.optString("value"),
+                        reply
                     )
                 }
 
-                "CONFIRM_PROFILE",
+                "CONFIRM_PROFILE" -> {
+                    if (awaitingProfileConfirmation) {
+                        executeProfileUpdate()
+                    } else {
+                        addMessage(
+                            "There is no pending profile update. Explain that no change was made."
+                        )
+                    }
+                }
+
                 "CANCEL_PROFILE" -> {
-                    displayMessage(
-                        reply.ifBlank { languageErrorMessage() },
-                        false
+
+                    pendingField = null
+                    pendingValue = null
+                    awaitingProfileConfirmation = false
+
+                    addMessage(
+                        "The user cancelled the profile update. Explain naturally that nothing was changed."
                     )
                 }
 
@@ -1132,6 +1166,231 @@ class ChatAgent : AppCompatActivity() {
                 pendingItemData = JSONObject()
                 isAddingItem = false
                 awaitingItemConfirmation = false
+            }
+        }
+    }
+
+    // ARABIC NORMALIZATION
+
+    private fun normalizeArabicText(text: String): String {
+
+        return text
+            .trim()
+            .lowercase()
+            .replace(
+                Regex("[\\u064B-\\u065F\\u0670]"),
+                ""
+            )
+            .replace("ـ", "")
+            .replace(Regex("[أإآٱ]"), "ا")
+            .replace("ى", "ي")
+            .replace("ؤ", "و")
+            .replace("ئ", "ي")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    // SEARCH ITEMS
+
+    private fun searchItems(keyword: String) {
+
+        lifecycleScope.launch {
+
+            try {
+
+                val results = withContext(Dispatchers.IO) {
+
+                    val allItems = db.itemDao().getAllItems()
+
+                    val normalizedKeyword =
+                        normalizeArabicText(keyword)
+
+                    allItems.filter { item ->
+
+                        normalizeArabicText(item.name)
+                            .contains(normalizedKeyword) ||
+
+                                normalizeArabicText(item.description)
+                                    .contains(normalizedKeyword) ||
+
+                                normalizeArabicText(item.location)
+                                    .contains(normalizedKeyword)
+                    }
+                }
+
+                if (results.isEmpty()) {
+
+                    addMessage(
+                        """
+                        SEARCH RESULT:
+
+                        Success: true
+                        Number of results: 0
+                        Keyword: $keyword
+
+                        No matching items were found.
+
+                        Explain this naturally and suggest
+                        another search keyword.
+                        """.trimIndent()
+                    )
+
+                    return@launch
+                }
+
+                val resultText = buildString {
+
+                    appendLine("SEARCH RESULT:")
+                    appendLine("Success: true")
+                    appendLine("Keyword: $keyword")
+                    appendLine("Results: ${results.size}")
+
+                    results.forEachIndexed { index, item ->
+
+                        appendLine()
+                        appendLine("Item ${index + 1}")
+                        appendLine("Name: ${item.name}")
+                        appendLine("Type: ${item.type}")
+                        appendLine("Description: ${item.description}")
+                        appendLine("Location: ${item.location}")
+                        appendLine("Date: ${item.date}")
+                    }
+
+                    appendLine()
+
+                    append(
+                        "Present these actual database results naturally. Do not invent records."
+                    )
+                }
+
+                addMessage(resultText)
+
+            } catch (e: Exception) {
+
+                addMessage(
+                    """
+                    SEARCH RESULT:
+
+                    Success: false
+                    Error: ${e.message}
+
+                    Explain the search failure politely.
+                    """.trimIndent()
+                )
+            }
+        }
+    }
+
+    // PROFILE UPDATE
+
+    private fun requestProfileUpdate(
+        field: String,
+        value: String,
+        reply: String
+    ) {
+
+        val normalizedField = when (field.lowercase()) {
+            "name" -> "name"
+            "phone", "phonenumber" -> "phone"
+            else -> ""
+        }
+
+        if (normalizedField.isBlank() || value.isBlank()) {
+
+            displayMessage(
+                reply.ifBlank {
+                    if (lastUserLanguage == "Arabic") {
+                        "يمكنني مساعدتك في تعديل الاسم أو رقم الهاتف. ماذا تريد أن تعدل؟"
+                    } else {
+                        "I can help you update your name or phone number. Which one would you like to change?"
+                    }
+                },
+                false
+            )
+
+            return
+        }
+
+        pendingField = normalizedField
+        pendingValue = value
+        awaitingProfileConfirmation = true
+
+        displayMessage(
+            reply.ifBlank {
+                if (lastUserLanguage == "Arabic") {
+                    "هل تريد حفظ هذا التعديل في حسابك؟"
+                } else {
+                    "Would you like me to save this profile change?"
+                }
+            },
+            false
+        )
+    }
+
+    // EXECUTE PROFILE UPDATE
+
+    private fun executeProfileUpdate() {
+
+        val field = pendingField ?: return
+        val value = pendingValue ?: return
+
+        awaitingProfileConfirmation = false
+
+        lifecycleScope.launch {
+
+            try {
+
+                withContext(Dispatchers.IO) {
+
+                    when (field) {
+
+                        "name" -> {
+                            db.userDao().updateName(
+                                currentUserId,
+                                value
+                            )
+                        }
+
+                        "phone" -> {
+                            db.userDao().updatePhoneNumber(
+                                currentUserId,
+                                value
+                            )
+                        }
+                    }
+                }
+
+                addMessage(
+                    """
+                    PROFILE UPDATE RESULT:
+
+                    Success: true
+                    Field: $field
+                    New value: $value
+
+                    Tell the user naturally that the
+                    profile was updated successfully.
+                    """.trimIndent()
+                )
+
+            } catch (e: Exception) {
+
+                addMessage(
+                    """
+                    PROFILE UPDATE RESULT:
+
+                    Success: false
+                    Error: ${e.message}
+
+                    Explain the failure politely.
+                    """.trimIndent()
+                )
+
+            } finally {
+
+                pendingField = null
+                pendingValue = null
+                awaitingProfileConfirmation = false
             }
         }
     }
