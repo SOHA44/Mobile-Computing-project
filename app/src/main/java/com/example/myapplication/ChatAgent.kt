@@ -8,8 +8,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,6 +27,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class ChatAgent : AppCompatActivity() {
+
+    // GEMINI CONFIGURATION
 
     private val API_KEY = ""
     private val MODEL = "gemini-3.5-flash-lite"
@@ -39,6 +45,8 @@ class ChatAgent : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val maxRetries = 2
+
+    // DATABASE AND UI
 
     private lateinit var db: AppDatabase
     private lateinit var messageInput: EditText
@@ -57,39 +65,44 @@ class ChatAgent : AppCompatActivity() {
     private var currentUserId = -1
     private var originalSendButtonText = "Send"
 
+    // LANGUAGE
+
     private var lastUserMessage = ""
     private var lastUserLanguage = "English"
 
-    private var requestInProgress = false
+    // PROFILE STATE
 
     private var pendingField: String? = null
     private var pendingValue: String? = null
     private var awaitingProfileConfirmation = false
 
+    // ADD ITEM STATE
+
     private var isAddingItem = false
     private var awaitingItemConfirmation = false
     private var pendingItemData = JSONObject()
+
+    // REQUEST CONTROL
+
+    private var requestInProgress = false
+
+    // SYSTEM PROMPT
 
     private val SYSTEM_PROMPT = """
         You are FindBack, a friendly AI assistant inside
         a university Lost and Found application.
 
         LANGUAGE RULES:
-        - Always reply in the same language as the latest
-          user message.
+        - Always reply in the same language as the latest user message.
         - Arabic input means Arabic output.
         - English input means English output.
-        - For mixed language messages, use the dominant
-          language of the user's latest message.
-        - Never change language because of database data,
-          previous messages, or internal instructions.
+        - For mixed language messages, use the dominant language.
         - Preserve Arabic item names exactly.
         - Do not translate item names unnecessarily.
 
         PERSONALITY:
         - Friendly, natural, warm and conversational.
         - Understand informal language and spelling mistakes.
-        - Avoid robotic and repetitive replies.
         - Ask one question at a time.
         - Understand complete sentences and context.
 
@@ -98,16 +111,14 @@ class ChatAgent : AppCompatActivity() {
         1. SEARCH_ITEMS
         Search for lost or found items in the database.
         Extract the search keyword.
-        Preserve the original item name.
 
         2. UPDATE_PROFILE
         Update only the current user's name or phone.
         Allowed fields: name, phone.
-        Extract the field and new value.
         Always request confirmation before updating.
 
         3. CONFIRM_PROFILE
-        The user explicitly confirms the pending update.
+        The user confirms the pending update.
 
         4. CANCEL_PROFILE
         The user cancels the pending update.
@@ -125,7 +136,7 @@ class ChatAgent : AppCompatActivity() {
         are available and the user should confirm.
 
         6. CONFIRM_ADD_ITEM
-        The user explicitly confirms adding the item.
+        The user confirms adding the item.
 
         7. CANCEL_ADD_ITEM
         The user cancels adding the item.
@@ -133,15 +144,21 @@ class ChatAgent : AppCompatActivity() {
         8. CHAT
         Normal conversation.
 
-        IMPORTANT:
-        - Never invent database records.
-        - Never claim success before the application
-          confirms the operation.
-        - Never modify another user's data.
-        - Never ask for passwords.
-        - Preserve Arabic text exactly.
-        - Return only valid JSON.
-        - Do not use Markdown code fences.
+        Natural confirmations:
+        yes, sure, go ahead, that's right,
+        تمام، أيوه، نفذ، موافق، نعم.
+
+        Natural cancellations:
+        no, cancel, never mind,
+        لا، مش عايز، خلاص الغي.
+
+        Do not interpret unclear messages as confirmation.
+        Never invent database records.
+        Never claim success before the application confirms it.
+        Never modify another user's data.
+        Never ask for passwords.
+        Return only valid JSON.
+        Do not use Markdown code fences.
 
         REQUIRED JSON FORMAT:
         {
@@ -159,6 +176,8 @@ class ChatAgent : AppCompatActivity() {
         }
     """.trimIndent()
 
+    // NATURAL RESPONSE PROMPT
+
     private val NATURAL_REPLY_PROMPT = """
         You are FindBack, an intelligent conversational
         assistant inside a Lost and Found application.
@@ -167,13 +186,9 @@ class ChatAgent : AppCompatActivity() {
         operation and must explain it to the user.
 
         LANGUAGE:
-        The required response language is explicitly
-        provided in the request.
-
+        The required response language is explicitly provided.
         You MUST use that language.
         Never switch languages.
-        Never let database field language determine
-        your response language.
 
         RULES:
         - Sound friendly and natural.
@@ -184,7 +199,6 @@ class ChatAgent : AppCompatActivity() {
         - Never claim success if the operation failed.
         - Do not repeat unnecessary details.
         - Do not return JSON.
-        - Do not return Markdown code fences.
         - Return only the message to display.
     """.trimIndent()
 
@@ -407,10 +421,8 @@ class ChatAgent : AppCompatActivity() {
             LATEST USER MESSAGE:
             $prompt
 
-            INSTRUCTIONS:
             Interpret the latest user message using
             the current application state.
-
             Return the correct JSON action.
             Preserve all previously collected item data.
             Always respond in $lastUserLanguage.
@@ -518,7 +530,7 @@ class ChatAgent : AppCompatActivity() {
         )
     }
 
-    // SHARED GEMINI NETWORK REQUEST WITH RETRIES
+    // SHARED GEMINI NETWORK REQUEST
 
     private fun sendGeminiRequest(
         requestBody: JSONObject,
@@ -882,14 +894,39 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 "CONFIRM_PROFILE",
-                "CANCEL_PROFILE",
-                "ADD_ITEM",
-                "ADD_ITEM_READY",
-                "CONFIRM_ADD_ITEM",
-                "CANCEL_ADD_ITEM" -> {
+                "CANCEL_PROFILE" -> {
                     displayMessage(
                         reply.ifBlank { languageErrorMessage() },
                         false
+                    )
+                }
+
+                "ADD_ITEM" -> {
+                    processAddItem(json, false)
+                }
+
+                "ADD_ITEM_READY" -> {
+                    processAddItem(json, true)
+                }
+
+                "CONFIRM_ADD_ITEM" -> {
+                    if (awaitingItemConfirmation) {
+                        executeAddItem()
+                    } else {
+                        addMessage(
+                            "There is no pending item to confirm. Explain that nothing was saved."
+                        )
+                    }
+                }
+
+                "CANCEL_ADD_ITEM" -> {
+
+                    pendingItemData = JSONObject()
+                    isAddingItem = false
+                    awaitingItemConfirmation = false
+
+                    addMessage(
+                        "The user cancelled adding the item. Explain naturally that nothing was saved."
                     )
                 }
 
@@ -903,6 +940,199 @@ class ChatAgent : AppCompatActivity() {
 
         } catch (_: Exception) {
             displayMessage(languageErrorMessage(), false)
+        }
+    }
+
+    // ADD ITEM
+
+    private fun processAddItem(
+        json: JSONObject,
+        ready: Boolean
+    ) {
+
+        isAddingItem = true
+
+        val fields = listOf(
+            "name",
+            "type",
+            "description",
+            "location",
+            "date",
+            "contactInfo"
+        )
+
+        for (field in fields) {
+
+            val value = json.optString(field, "").trim()
+
+            if (value.isNotBlank()) {
+                pendingItemData.put(field, value)
+            }
+        }
+
+        val type = pendingItemData
+            .optString("type")
+            .lowercase()
+
+        if (type == "found" || type == "lost") {
+            pendingItemData.put("type", type)
+        } else {
+            pendingItemData.remove("type")
+        }
+
+        val missingFields = fields.filter { field ->
+            pendingItemData.optString(field).isBlank()
+        }
+
+        if (missingFields.isNotEmpty()) {
+
+            awaitingItemConfirmation = false
+
+            displayMessage(
+                json.optString(
+                    "reply",
+                    if (lastUserLanguage == "Arabic") {
+                        "أحتاج إلى بعض المعلومات الإضافية عن العنصر."
+                    } else {
+                        "Could you provide some more details?"
+                    }
+                ),
+                false
+            )
+
+            return
+        }
+
+        if (!ready) {
+
+            displayMessage(
+                json.optString(
+                    "reply",
+                    if (lastUserLanguage == "Arabic") {
+                        "هل تريد حفظ بيانات العنصر؟"
+                    } else {
+                        "Would you like me to save the item?"
+                    }
+                ),
+                false
+            )
+
+            return
+        }
+
+        awaitingItemConfirmation = true
+
+        displayMessage(
+            json.optString(
+                "reply",
+                if (lastUserLanguage == "Arabic") {
+                    "جمعت بيانات العنصر. هل تريد حفظه؟"
+                } else {
+                    "I've collected the item details. Would you like me to save it?"
+                }
+            ),
+            false
+        )
+    }
+
+    // CREATE PENDING ITEM
+
+    private fun createPendingItem(): Items? {
+
+        val name = pendingItemData.optString("name").trim()
+        val type = pendingItemData.optString("type").trim()
+        val description = pendingItemData.optString("description").trim()
+        val location = pendingItemData.optString("location").trim()
+        val date = pendingItemData.optString("date").trim()
+        val contactInfo = pendingItemData.optString("contactInfo").trim()
+
+        if (
+            name.isBlank() ||
+            type !in listOf("lost", "found") ||
+            description.isBlank() ||
+            location.isBlank() ||
+            date.isBlank() ||
+            contactInfo.isBlank()
+        ) {
+            return null
+        }
+
+        return Items(
+            name = name,
+            description = description,
+            date = date,
+            location = location,
+            contactInfo = contactInfo,
+            ownerUserId = currentUserId,
+            type = type
+        )
+    }
+
+    // EXECUTE ADD ITEM
+
+    private fun executeAddItem() {
+
+        val item = createPendingItem()
+
+        if (item == null) {
+
+            awaitingItemConfirmation = false
+
+            addMessage(
+                "The item information is incomplete or invalid. No database insertion was performed. Explain what information is missing."
+            )
+
+            return
+        }
+
+        awaitingItemConfirmation = false
+
+        lifecycleScope.launch {
+
+            try {
+
+                val itemId = withContext(Dispatchers.IO) {
+                    db.itemDao().insertItem(item)
+                }
+
+                addMessage(
+                    """
+                    DATABASE RESULT:
+
+                    Success: true
+                    Item ID: $itemId
+                    Name: ${item.name}
+                    Type: ${item.type}
+                    Description: ${item.description}
+                    Location: ${item.location}
+                    Date: ${item.date}
+                    Contact information: ${item.contactInfo}
+
+                    Explain naturally that the item was
+                    successfully added.
+                    """.trimIndent()
+                )
+
+            } catch (e: Exception) {
+
+                addMessage(
+                    """
+                    DATABASE RESULT:
+
+                    Success: false
+                    Error: ${e.message}
+
+                    Explain politely that the item
+                    could not be added.
+                    """.trimIndent()
+                )
+
+            } finally {
+
+                pendingItemData = JSONObject()
+                isAddingItem = false
+                awaitingItemConfirmation = false
+            }
         }
     }
 }
