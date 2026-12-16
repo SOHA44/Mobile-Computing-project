@@ -141,6 +141,20 @@ class HomeActivity : AppCompatActivity() {
             lost.visibility = View.GONE
         }
 
+
+        val chatButton = findViewById<Button>(R.id.ChatButton)
+
+        chatButton.visibility = View.VISIBLE
+
+        chatButton.setOnClickListener {
+            val chatIntent = Intent(this@HomeActivity, ChatAgent::class.java)
+            chatIntent.putExtra("userId", currentuserId)
+            startActivity(chatIntent)
+        }
+
+        chatButton.bringToFront()
+        chatButton.invalidate()
+
         profile.setOnClickListener {
            val profileActivity= Intent(this, ProfileActivity::class.java)
             profileActivity.putExtra("userId",currentuserId)
