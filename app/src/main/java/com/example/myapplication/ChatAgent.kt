@@ -24,8 +24,6 @@ import java.util.concurrent.TimeUnit
 
 class ChatAgent : AppCompatActivity() {
 
-    // GEMINI CONFIGURATION
-
     private val API_KEY = ""
     private val MODEL = "gemini-3.5-flash-lite"
 
@@ -41,8 +39,6 @@ class ChatAgent : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val maxRetries = 2
-
-    // DATABASE AND UI
 
     private lateinit var db: AppDatabase
     private lateinit var messageInput: EditText
@@ -60,44 +56,94 @@ class ChatAgent : AppCompatActivity() {
 
     private var currentUserId = -1
     private var originalSendButtonText = "Send"
-    private var requestInProgress = false
-
-    // CONVERSATION LANGUAGE
 
     private var lastUserMessage = ""
     private var lastUserLanguage = "English"
 
-    // SYSTEM PROMPT
+    private var requestInProgress = false
+
+    private var pendingField: String? = null
+    private var pendingValue: String? = null
+    private var awaitingProfileConfirmation = false
+
+    private var isAddingItem = false
+    private var awaitingItemConfirmation = false
+    private var pendingItemData = JSONObject()
 
     private val SYSTEM_PROMPT = """
         You are FindBack, a friendly AI assistant inside
         a university Lost and Found application.
 
-        Always reply in the same language as the latest
-        user message. Arabic input means Arabic output.
-        English input means English output.
-        Preserve Arabic item names exactly.
+        LANGUAGE RULES:
+        - Always reply in the same language as the latest
+          user message.
+        - Arabic input means Arabic output.
+        - English input means English output.
+        - For mixed language messages, use the dominant
+          language of the user's latest message.
+        - Never change language because of database data,
+          previous messages, or internal instructions.
+        - Preserve Arabic item names exactly.
+        - Do not translate item names unnecessarily.
 
-        Be friendly, natural and conversational.
-        Ask one question at a time.
-        Never invent database records.
-        Never claim success before the application
-        confirms the operation.
-        Never ask for passwords.
-        Return only valid JSON without Markdown.
+        PERSONALITY:
+        - Friendly, natural, warm and conversational.
+        - Understand informal language and spelling mistakes.
+        - Avoid robotic and repetitive replies.
+        - Ask one question at a time.
+        - Understand complete sentences and context.
 
-        Available actions:
-        CHAT
-        SEARCH_ITEMS
-        UPDATE_PROFILE
-        CONFIRM_PROFILE
-        CANCEL_PROFILE
-        ADD_ITEM
-        ADD_ITEM_READY
-        CONFIRM_ADD_ITEM
-        CANCEL_ADD_ITEM
+        AVAILABLE ACTIONS:
 
-        Required JSON format:
+        1. SEARCH_ITEMS
+        Search for lost or found items in the database.
+        Extract the search keyword.
+        Preserve the original item name.
+
+        2. UPDATE_PROFILE
+        Update only the current user's name or phone.
+        Allowed fields: name, phone.
+        Extract the field and new value.
+        Always request confirmation before updating.
+
+        3. CONFIRM_PROFILE
+        The user explicitly confirms the pending update.
+
+        4. CANCEL_PROFILE
+        The user cancels the pending update.
+
+        5. ADD_ITEM
+        Extract name, type, description, location,
+        date, and contactInfo.
+        Preserve previously collected information.
+        Ask only for missing information.
+        Never invent missing information.
+        Never insert an item yourself.
+
+        Return ADD_ITEM while collecting information.
+        Return ADD_ITEM_READY when all required fields
+        are available and the user should confirm.
+
+        6. CONFIRM_ADD_ITEM
+        The user explicitly confirms adding the item.
+
+        7. CANCEL_ADD_ITEM
+        The user cancels adding the item.
+
+        8. CHAT
+        Normal conversation.
+
+        IMPORTANT:
+        - Never invent database records.
+        - Never claim success before the application
+          confirms the operation.
+        - Never modify another user's data.
+        - Never ask for passwords.
+        - Preserve Arabic text exactly.
+        - Return only valid JSON.
+        - Do not use Markdown code fences.
+
+        REQUIRED JSON FORMAT:
         {
           "action": "CHAT",
           "reply": "",
@@ -111,6 +157,35 @@ class ChatAgent : AppCompatActivity() {
           "date": "",
           "contactInfo": ""
         }
+    """.trimIndent()
+
+    private val NATURAL_REPLY_PROMPT = """
+        You are FindBack, an intelligent conversational
+        assistant inside a Lost and Found application.
+
+        You receive the actual result of an application
+        operation and must explain it to the user.
+
+        LANGUAGE:
+        The required response language is explicitly
+        provided in the request.
+
+        You MUST use that language.
+        Never switch languages.
+        Never let database field language determine
+        your response language.
+
+        RULES:
+        - Sound friendly and natural.
+        - Explain the actual operation result.
+        - Explain successful operations clearly.
+        - Explain failures politely.
+        - Never invent information.
+        - Never claim success if the operation failed.
+        - Do not repeat unnecessary details.
+        - Do not return JSON.
+        - Do not return Markdown code fences.
+        - Return only the message to display.
     """.trimIndent()
 
     // ON CREATE
@@ -269,7 +344,15 @@ class ChatAgent : AppCompatActivity() {
     }
 
     private fun addMessage(message: String) {
-        displayMessage(message, false)
+
+        generateNaturalReply(message) { generatedReply ->
+
+            if (isFinishing || isDestroyed) {
+                return@generateNaturalReply
+            }
+
+            displayMessage(generatedReply, false)
+        }
     }
 
     // CHAT HISTORY
@@ -284,10 +367,18 @@ class ChatAgent : AppCompatActivity() {
 
     private fun getCurrentState(): String {
 
-        return JSONObject().apply {
-            put("userId", currentUserId)
-            put("responseLanguage", lastUserLanguage)
-        }.toString()
+        val state = JSONObject()
+
+        state.put("userId", currentUserId)
+        state.put("isAddingItem", isAddingItem)
+        state.put("awaitingItemConfirmation", awaitingItemConfirmation)
+        state.put("pendingItem", pendingItemData)
+        state.put("awaitingProfileConfirmation", awaitingProfileConfirmation)
+        state.put("pendingProfileField", pendingField)
+        state.put("pendingProfileValue", pendingValue)
+        state.put("responseLanguage", lastUserLanguage)
+
+        return state.toString()
     }
 
     // GEMINI ACTION REQUEST
@@ -316,9 +407,14 @@ class ChatAgent : AppCompatActivity() {
             LATEST USER MESSAGE:
             $prompt
 
-            Interpret the latest message using the context.
+            INSTRUCTIONS:
+            Interpret the latest user message using
+            the current application state.
+
             Return the correct JSON action.
+            Preserve all previously collected item data.
             Always respond in $lastUserLanguage.
+            Do not change the user's language.
         """.trimIndent()
 
         val contents = JSONArray()
@@ -372,7 +468,9 @@ class ChatAgent : AppCompatActivity() {
                 try {
                     val json = JSONObject(result)
 
-                    if (json.has("error")) {
+                    if (json.has("error") ||
+                        json.optString("action") == "ERROR"
+                    ) {
                         callback(
                             createErrorJson(
                                 describeGeminiFailure(json)
@@ -646,6 +744,105 @@ class ChatAgent : AppCompatActivity() {
         }.toString()
     }
 
+    // NATURAL REPLY FROM GEMINI
+
+    private fun generateNaturalReply(
+        context: String,
+        callback: (String) -> Unit
+    ) {
+
+        if (API_KEY.isBlank()) {
+            callback(languageErrorMessage())
+            return
+        }
+
+        val requestBody = JSONObject().apply {
+
+            put(
+                "systemInstruction",
+                JSONObject().apply {
+                    put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "text",
+                                NATURAL_REPLY_PROMPT
+                            )
+                        )
+                    )
+                }
+            )
+
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().apply {
+
+                        put("role", "user")
+
+                        put(
+                            "parts",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "text",
+                                    """
+                                    REQUIRED RESPONSE LANGUAGE:
+                                    $lastUserLanguage
+
+                                    ORIGINAL USER MESSAGE:
+                                    $lastUserMessage
+
+                                    CURRENT APPLICATION STATE:
+                                    ${getCurrentState()}
+
+                                    ACTUAL OPERATION RESULT:
+                                    $context
+
+                                    Explain the actual result naturally.
+                                    Reply only in $lastUserLanguage.
+                                    """.trimIndent()
+                                )
+                            )
+                        )
+                    }
+                )
+            )
+
+            put(
+                "generationConfig",
+                JSONObject().apply {
+                    put("temperature", 0.5)
+                    put("maxOutputTokens", 300)
+                }
+            )
+        }
+
+        sendGeminiRequest(
+            requestBody = requestBody,
+            callback = { result ->
+
+                try {
+
+                    val json = JSONObject(result)
+
+                    if (json.has("error") ||
+                        json.optString("action") == "ERROR"
+                    ) {
+                        callback(languageErrorMessage())
+                        return@sendGeminiRequest
+                    }
+
+                    val answer = extractGeminiText(json)
+
+                    callback(answer ?: languageErrorMessage())
+
+                } catch (_: Exception) {
+                    callback(languageErrorMessage())
+                }
+            }
+        )
+    }
+
     // PROCESS GEMINI RESPONSE
 
     private fun processGeminiResponse(result: String) {
@@ -663,11 +860,42 @@ class ChatAgent : AppCompatActivity() {
                     displayMessage(languageErrorMessage(), false)
                 }
 
+                "CHAT" -> {
+                    displayMessage(
+                        reply.ifBlank { languageErrorMessage() },
+                        false
+                    )
+                }
+
+                "SEARCH_ITEMS" -> {
+                    displayMessage(
+                        reply.ifBlank { languageErrorMessage() },
+                        false
+                    )
+                }
+
+                "UPDATE_PROFILE" -> {
+                    displayMessage(
+                        reply.ifBlank { languageErrorMessage() },
+                        false
+                    )
+                }
+
+                "CONFIRM_PROFILE",
+                "CANCEL_PROFILE",
+                "ADD_ITEM",
+                "ADD_ITEM_READY",
+                "CONFIRM_ADD_ITEM",
+                "CANCEL_ADD_ITEM" -> {
+                    displayMessage(
+                        reply.ifBlank { languageErrorMessage() },
+                        false
+                    )
+                }
+
                 else -> {
                     displayMessage(
-                        reply.ifBlank {
-                            languageErrorMessage()
-                        },
+                        reply.ifBlank { languageErrorMessage() },
                         false
                     )
                 }
