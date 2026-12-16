@@ -28,9 +28,9 @@ import java.util.concurrent.TimeUnit
 
 class ChatAgent : AppCompatActivity() {
 
+    // GEMINI CONFIGURATION
     private val API_KEY = ""
     private val MODEL = "gemini-3.5-flash-lite"
-
     private val GEMINI_URL =
         "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
 
@@ -43,7 +43,6 @@ class ChatAgent : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val maxRetries = 2
-
     private lateinit var db: AppDatabase
     private lateinit var messageInput: EditText
     private lateinit var sendButton: Button
@@ -61,18 +60,25 @@ class ChatAgent : AppCompatActivity() {
     private var currentUserId = -1
     private var originalSendButtonText = "Send"
 
+    // CONVERSATION LANGUAGE
     private var lastUserMessage = ""
     private var lastUserLanguage = "English"
 
+
+    // PROFILE STATE
     private var pendingField: String? = null
     private var pendingValue: String? = null
     private var awaitingProfileConfirmation = false
 
+    // ADD ITEM STATE
     private var isAddingItem = false
     private var awaitingItemConfirmation = false
     private var pendingItemData = JSONObject()
 
+    // REQUEST CONTROL
     private var requestInProgress = false
+
+    // SYSTEM PROMPT
 
     private val SYSTEM_PROMPT = """
         You are FindBack, a friendly AI assistant inside
@@ -100,44 +106,74 @@ class ChatAgent : AppCompatActivity() {
         AVAILABLE ACTIONS:
 
         1. SEARCH_ITEMS
+
         Search for lost or found items in the database.
         Extract the search keyword.
         Preserve the original item name.
 
         2. UPDATE_PROFILE
+
         Update only the current user's name or phone.
+
         Allowed fields:
         - name
         - phone
+
         Extract the field and new value.
         Always request confirmation before updating.
 
         3. CONFIRM_PROFILE
+
         The user explicitly confirms the pending update.
 
         4. CANCEL_PROFILE
+
         The user cancels the pending update.
 
         5. ADD_ITEM
-        Extract name, type, description, location,
-        date, and contactInfo.
-        Preserve previously collected information.
-        Ask only for missing information.
-        Never invent missing information.
-        Never insert an item yourself.
+
+        The user describes an item naturally.
+
+        Extract:
+        - name
+        - type (lost or found)
+        - description
+        - location
+        - date
+        - contactInfo
+
+        Rules:
+        - Extract all available information.
+        - Preserve previously collected information.
+        - Ask only for missing information.
+        - Ask one natural question at a time.
+        - Understand corrections.
+        - Never invent missing information.
+        - Never insert an item yourself.
 
         Return ADD_ITEM while collecting information.
+
         Return ADD_ITEM_READY when all required fields
         are available and the user should confirm.
 
         6. CONFIRM_ADD_ITEM
+
         The user explicitly confirms adding the item.
 
         7. CANCEL_ADD_ITEM
+
         The user cancels adding the item.
 
         8. CHAT
+
         Normal conversation.
+
+        CONVERSATION CONTEXT:
+
+        The application provides the current pending
+        operations and collected information.
+
+        Understand the latest message using this context.
 
         Natural confirmations include:
         yes, sure, go ahead, that's right,
@@ -160,6 +196,7 @@ class ChatAgent : AppCompatActivity() {
         - Do not use Markdown code fences.
 
         REQUIRED JSON FORMAT:
+
         {
           "action": "CHAT",
           "reply": "",
@@ -174,6 +211,10 @@ class ChatAgent : AppCompatActivity() {
           "contactInfo": ""
         }
     """.trimIndent()
+
+    // --------------------------------------------------
+    // NATURAL RESPONSE PROMPT
+    // --------------------------------------------------
 
     private val NATURAL_REPLY_PROMPT = """
         You are FindBack, an intelligent conversational
@@ -204,7 +245,9 @@ class ChatAgent : AppCompatActivity() {
         - Return only the message to display.
     """.trimIndent()
 
+    // --------------------------------------------------
     // ON CREATE
+    // --------------------------------------------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,6 +268,7 @@ class ChatAgent : AppCompatActivity() {
         }
 
         ChatSession.initialize(currentUserId)
+
         db = AppDatabase.getInstance(this)
 
         messageInput = findViewById(R.id.messageInput)
@@ -241,10 +285,13 @@ class ChatAgent : AppCompatActivity() {
         chatRecyclerView.adapter = adapter
 
         setupListeners()
+
         scrollToLastMessage()
     }
 
+    // --------------------------------------------------
     // MESSAGE LISTENERS
+    // --------------------------------------------------
 
     private fun setupListeners() {
 
@@ -255,6 +302,7 @@ class ChatAgent : AppCompatActivity() {
                 .trim()
 
             if (message.isEmpty()) return@setOnClickListener
+
             if (requestInProgress) return@setOnClickListener
 
             messageInput.text.clear()
@@ -265,6 +313,7 @@ class ChatAgent : AppCompatActivity() {
             displayMessage(message, true)
 
             requestInProgress = true
+
             setLoadingState(true)
 
             getResponse(message) { result ->
@@ -274,6 +323,7 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 requestInProgress = false
+
                 setLoadingState(false)
 
                 processGeminiResponse(result)
@@ -282,6 +332,7 @@ class ChatAgent : AppCompatActivity() {
 
         findViewById<Button>(R.id.searchItemsButton)
             .setOnClickListener {
+
                 sendSuggestedMessage(
                     "I want to search for an item in the database."
                 )
@@ -289,6 +340,7 @@ class ChatAgent : AppCompatActivity() {
 
         findViewById<Button>(R.id.claimHelpButton)
             .setOnClickListener {
+
                 sendSuggestedMessage(
                     "I want help finding an item."
                 )
@@ -296,6 +348,7 @@ class ChatAgent : AppCompatActivity() {
 
         findViewById<Button>(R.id.profileButton)
             .setOnClickListener {
+
                 sendSuggestedMessage(
                     "I want to update my profile."
                 )
@@ -303,17 +356,28 @@ class ChatAgent : AppCompatActivity() {
     }
 
     private fun sendSuggestedMessage(message: String) {
+
         if (requestInProgress) return
+
         messageInput.setText(message)
+
         sendButton.performClick()
     }
 
     private fun setLoadingState(loading: Boolean) {
+
         sendButton.isEnabled = !loading
-        sendButton.text = if (loading) "..." else originalSendButtonText
+
+        sendButton.text = if (loading) {
+            "..."
+        } else {
+            originalSendButtonText
+        }
     }
 
+    // --------------------------------------------------
     // LANGUAGE DETECTION
+    // --------------------------------------------------
 
     private fun detectLanguage(message: String): String {
 
@@ -333,6 +397,7 @@ class ChatAgent : AppCompatActivity() {
     }
 
     private fun languageErrorMessage(): String {
+
         return if (lastUserLanguage == "Arabic") {
             "عذرًا، حدثت مشكلة أثناء الاتصال بالمساعد. يرجى المحاولة مرة أخرى."
         } else {
@@ -340,22 +405,34 @@ class ChatAgent : AppCompatActivity() {
         }
     }
 
+    // --------------------------------------------------
     // MESSAGE DISPLAY
+    // --------------------------------------------------
 
-    private fun displayMessage(message: String, isUser: Boolean) {
+    private fun displayMessage(
+        message: String,
+        isUser: Boolean
+    ) {
 
         if (message.isBlank()) return
 
         adapter.addMessage(
-            ChatMessage(message, isUser)
+            ChatMessage(
+                message,
+                isUser
+            )
         )
 
         scrollToLastMessage()
     }
 
     private fun scrollToLastMessage() {
+
         if (adapter.itemCount > 0) {
-            chatRecyclerView.scrollToPosition(adapter.itemCount - 1)
+
+            chatRecyclerView.scrollToPosition(
+                adapter.itemCount - 1
+            )
         }
     }
 
@@ -367,37 +444,60 @@ class ChatAgent : AppCompatActivity() {
                 return@generateNaturalReply
             }
 
-            displayMessage(generatedReply, false)
+            displayMessage(
+                generatedReply,
+                false
+            )
         }
     }
 
+    // --------------------------------------------------
     // CHAT HISTORY
+    // --------------------------------------------------
 
     private fun limitChatHistory() {
+
         while (chatHistory.length() > 15) {
             chatHistory.remove(0)
         }
     }
 
+    // --------------------------------------------------
     // CURRENT APPLICATION STATE
+    // --------------------------------------------------
 
     private fun getCurrentState(): String {
 
         val state = JSONObject()
 
         state.put("userId", currentUserId)
+
         state.put("isAddingItem", isAddingItem)
-        state.put("awaitingItemConfirmation", awaitingItemConfirmation)
+
+        state.put(
+            "awaitingItemConfirmation",
+            awaitingItemConfirmation
+        )
+
         state.put("pendingItem", pendingItemData)
-        state.put("awaitingProfileConfirmation", awaitingProfileConfirmation)
+
+        state.put(
+            "awaitingProfileConfirmation",
+            awaitingProfileConfirmation
+        )
+
         state.put("pendingProfileField", pendingField)
+
         state.put("pendingProfileValue", pendingValue)
+
         state.put("responseLanguage", lastUserLanguage)
 
         return state.toString()
     }
 
+    // --------------------------------------------------
     // GEMINI ACTION REQUEST
+    // --------------------------------------------------
 
     private fun getResponse(
         prompt: String,
@@ -405,45 +505,62 @@ class ChatAgent : AppCompatActivity() {
     ) {
 
         if (API_KEY.isBlank()) {
+
             callback(
                 createErrorJson(
                     "Gemini API key is missing. Configure API_KEY."
                 )
             )
+
             return
         }
 
         val actualPrompt = """
             CURRENT APPLICATION STATE:
+
             ${getCurrentState()}
 
             REQUIRED RESPONSE LANGUAGE:
             $lastUserLanguage
 
             LATEST USER MESSAGE:
+
             $prompt
 
             INSTRUCTIONS:
+
             Interpret the latest user message using
             the current application state.
+
             Return the correct JSON action.
+
             Preserve all previously collected item data.
+
             Always respond in $lastUserLanguage.
+
             Do not change the user's language.
         """.trimIndent()
 
         val contents = JSONArray()
 
         for (i in 0 until chatHistory.length()) {
-            contents.put(chatHistory.getJSONObject(i))
+
+            contents.put(
+                chatHistory.getJSONObject(i)
+            )
         }
 
         val userMessage = JSONObject().apply {
+
             put("role", "user")
+
             put(
                 "parts",
                 JSONArray().put(
-                    JSONObject().put("text", actualPrompt)
+                    JSONObject().put(
+                        "text",
+                        actualPrompt
+                    )
                 )
             )
         }
@@ -455,10 +572,14 @@ class ChatAgent : AppCompatActivity() {
             put(
                 "systemInstruction",
                 JSONObject().apply {
+
                     put(
                         "parts",
                         JSONArray().put(
-                            JSONObject().put("text", SYSTEM_PROMPT)
+                            JSONObject().put(
+                                "text",
+                                SYSTEM_PROMPT
+                            )
                         )
                     )
                 }
@@ -469,9 +590,15 @@ class ChatAgent : AppCompatActivity() {
             put(
                 "generationConfig",
                 JSONObject().apply {
+
                     put("temperature", 0.2)
+
                     put("maxOutputTokens", 700)
-                    put("responseMimeType", "application/json")
+
+                    put(
+                        "responseMimeType",
+                        "application/json"
+                    )
                 }
             )
         }
@@ -503,6 +630,7 @@ class ChatAgent : AppCompatActivity() {
                             )
                         } else {
 
+                            // Save only valid successful AI exchanges.
                             chatHistory.put(userMessage)
 
                             val assistantMessage = JSONObject().apply {
@@ -516,6 +644,7 @@ class ChatAgent : AppCompatActivity() {
                             }
 
                             chatHistory.put(assistantMessage)
+
                             limitChatHistory()
 
                             callback(answer)
@@ -533,7 +662,10 @@ class ChatAgent : AppCompatActivity() {
         )
     }
 
-    // SHARED GEMINI NETWORK REQUEST WITH RETRIES
+
+    // SHARED GEMINI NETWORK REQUEST
+    // WITH RETRIES
+    // --------------------------------------------------
 
     private fun sendGeminiRequest(
         requestBody: JSONObject,
@@ -555,7 +687,10 @@ class ChatAgent : AppCompatActivity() {
 
         client.newCall(request).enqueue(object : Callback {
 
-            override fun onFailure(call: Call, e: IOException) {
+            override fun onFailure(
+                call: Call,
+                e: IOException
+            ) {
 
                 if (call.isCanceled()) return
 
@@ -566,6 +701,7 @@ class ChatAgent : AppCompatActivity() {
                     mainHandler.postDelayed({
 
                         if (!isFinishing && !isDestroyed) {
+
                             sendGeminiRequest(
                                 requestBody,
                                 callback,
@@ -579,7 +715,9 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 runOnUiThread {
+
                     if (!isFinishing && !isDestroyed) {
+
                         callback(
                             createErrorJson(
                                 "Connection error: ${e.message ?: "Please try again."}"
@@ -589,11 +727,16 @@ class ChatAgent : AppCompatActivity() {
                 }
             }
 
-            override fun onResponse(call: Call, response: Response) {
+            override fun onResponse(
+                call: Call,
+                response: Response
+            ) {
 
                 response.use {
 
                     val responseText = it.body?.string()
+
+                    // Retry temporary server and rate-limit errors.
 
                     val shouldRetry =
                         it.code == 429 ||
@@ -611,6 +754,7 @@ class ChatAgent : AppCompatActivity() {
                         mainHandler.postDelayed({
 
                             if (!isFinishing && !isDestroyed) {
+
                                 sendGeminiRequest(
                                     requestBody,
                                     callback,
@@ -623,41 +767,44 @@ class ChatAgent : AppCompatActivity() {
                         return
                     }
 
-                    val finalResponse =
-                        if (responseText.isNullOrBlank()) {
+                    val finalResponse = if (responseText.isNullOrBlank()) {
 
-                            createErrorJson(
-                                "Empty HTTP response. Status: ${it.code}"
-                            )
+                        createErrorJson(
+                            "Empty HTTP response. Status: ${it.code}"
+                        )
 
-                        } else if (!it.isSuccessful) {
+                    } else if (!it.isSuccessful) {
 
-                            try {
-                                val errorJson = JSONObject(responseText)
+                        try {
 
-                                if (!errorJson.has("error")) {
-                                    errorJson.put(
-                                        "error",
-                                        JSONObject().apply {
-                                            put("message", responseText)
-                                            put("status", "HTTP_${it.code}")
-                                        }
-                                    )
-                                }
+                            val errorJson = JSONObject(responseText)
 
-                                errorJson.toString()
-
-                            } catch (_: Exception) {
-                                createErrorJson(
-                                    "Gemini HTTP error ${it.code}: $responseText"
+                            if (!errorJson.has("error")) {
+                                errorJson.put(
+                                    "error",
+                                    JSONObject().apply {
+                                        put("message", responseText)
+                                        put("status", "HTTP_${it.code}")
+                                    }
                                 )
                             }
 
-                        } else {
-                            responseText
+                            errorJson.toString()
+
+                        } catch (_: Exception) {
+
+                            createErrorJson(
+                                "Gemini HTTP error ${it.code}: $responseText"
+                            )
                         }
 
+                    } else {
+
+                        responseText
+                    }
+
                     runOnUiThread {
+
                         if (!isFinishing && !isDestroyed) {
                             callback(finalResponse)
                         }
@@ -667,7 +814,9 @@ class ChatAgent : AppCompatActivity() {
         })
     }
 
+    // --------------------------------------------------
     // GEMINI RESPONSE EXTRACTION
+    // --------------------------------------------------
 
     private fun extractGeminiText(response: JSONObject): String? {
 
@@ -693,7 +842,10 @@ class ChatAgent : AppCompatActivity() {
             val text = part.optString("text", "")
 
             if (text.isNotBlank()) {
-                if (result.isNotEmpty()) result.append("\n")
+                if (result.isNotEmpty()) {
+                    result.append("\n")
+                }
+
                 result.append(text)
             }
         }
@@ -814,6 +966,7 @@ class ChatAgent : AppCompatActivity() {
                                     $context
 
                                     Explain the actual result naturally.
+
                                     Reply only in $lastUserLanguage.
                                     """.trimIndent()
                                 )
@@ -826,11 +979,14 @@ class ChatAgent : AppCompatActivity() {
             put(
                 "generationConfig",
                 JSONObject().apply {
+
                     put("temperature", 0.5)
+
                     put("maxOutputTokens", 300)
                 }
             )
         }
+
 
         sendGeminiRequest(
             requestBody = requestBody,
@@ -851,13 +1007,16 @@ class ChatAgent : AppCompatActivity() {
 
                     callback(answer ?: languageErrorMessage())
 
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+
                     callback(languageErrorMessage())
                 }
             }
         )
+
     }
 
+    // --------------------------------------------------
     // PROCESS GEMINI RESPONSE
 
     private fun processGeminiResponse(result: String) {
@@ -867,17 +1026,25 @@ class ChatAgent : AppCompatActivity() {
             val json = JSONObject(result)
 
             val action = json.optString("action", "CHAT")
+
             val reply = json.optString("reply", "")
 
             when (action) {
 
                 "ERROR" -> {
-                    displayMessage(languageErrorMessage(), false)
+
+                    displayMessage(
+                        languageErrorMessage(),
+                        false
+                    )
                 }
 
                 "CHAT" -> {
+
                     displayMessage(
-                        reply.ifBlank { languageErrorMessage() },
+                        reply.ifBlank {
+                            languageErrorMessage()
+                        },
                         false
                     )
                 }
@@ -902,11 +1069,13 @@ class ChatAgent : AppCompatActivity() {
                         )
 
                     } else {
+
                         searchItems(keyword)
                     }
                 }
 
                 "UPDATE_PROFILE" -> {
+
                     requestProfileUpdate(
                         json.optString("field"),
                         json.optString("value"),
@@ -915,9 +1084,13 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 "CONFIRM_PROFILE" -> {
+
                     if (awaitingProfileConfirmation) {
+
                         executeProfileUpdate()
+
                     } else {
+
                         addMessage(
                             "There is no pending profile update. Explain that no change was made."
                         )
@@ -928,6 +1101,7 @@ class ChatAgent : AppCompatActivity() {
 
                     pendingField = null
                     pendingValue = null
+
                     awaitingProfileConfirmation = false
 
                     addMessage(
@@ -936,6 +1110,7 @@ class ChatAgent : AppCompatActivity() {
                 }
 
                 "ADD_ITEM" -> {
+
                     processAddItem(json, false)
                 }
 
@@ -945,8 +1120,11 @@ class ChatAgent : AppCompatActivity() {
 
                 "CONFIRM_ADD_ITEM" -> {
                     if (awaitingItemConfirmation) {
+
                         executeAddItem()
+
                     } else {
+
                         addMessage(
                             "There is no pending item to confirm. Explain that nothing was saved."
                         )
@@ -978,6 +1156,7 @@ class ChatAgent : AppCompatActivity() {
     }
 
     // ADD ITEM
+    // --------------------------------------------------
 
     private fun processAddItem(
         json: JSONObject,
@@ -1000,6 +1179,7 @@ class ChatAgent : AppCompatActivity() {
             val value = json.optString(field, "").trim()
 
             if (value.isNotBlank()) {
+
                 pendingItemData.put(field, value)
             }
         }
@@ -1009,12 +1189,16 @@ class ChatAgent : AppCompatActivity() {
             .lowercase()
 
         if (type == "found" || type == "lost") {
+
             pendingItemData.put("type", type)
+
         } else {
+
             pendingItemData.remove("type")
         }
 
         val missingFields = fields.filter { field ->
+
             pendingItemData.optString(field).isBlank()
         }
 
@@ -1070,7 +1254,6 @@ class ChatAgent : AppCompatActivity() {
     }
 
     // CREATE PENDING ITEM
-
     private fun createPendingItem(): Items? {
 
         val name = pendingItemData.optString("name").trim()
@@ -1088,6 +1271,7 @@ class ChatAgent : AppCompatActivity() {
             date.isBlank() ||
             contactInfo.isBlank()
         ) {
+
             return null
         }
 
@@ -1102,7 +1286,9 @@ class ChatAgent : AppCompatActivity() {
         )
     }
 
+    // --------------------------------------------------
     // EXECUTE ADD ITEM
+    // --------------------------------------------------
 
     private fun executeAddItem() {
 
@@ -1126,6 +1312,7 @@ class ChatAgent : AppCompatActivity() {
             try {
 
                 val itemId = withContext(Dispatchers.IO) {
+
                     db.itemDao().insertItem(item)
                 }
 
@@ -1164,13 +1351,17 @@ class ChatAgent : AppCompatActivity() {
             } finally {
 
                 pendingItemData = JSONObject()
+
                 isAddingItem = false
+
                 awaitingItemConfirmation = false
             }
         }
     }
 
+    // --------------------------------------------------
     // ARABIC NORMALIZATION
+    // --------------------------------------------------
 
     private fun normalizeArabicText(text: String): String {
 
@@ -1190,7 +1381,9 @@ class ChatAgent : AppCompatActivity() {
             .trim()
     }
 
+    // --------------------------------------------------
     // SEARCH ITEMS
+    // --------------------------------------------------
 
     private fun searchItems(keyword: String) {
 
@@ -1241,18 +1434,27 @@ class ChatAgent : AppCompatActivity() {
                 val resultText = buildString {
 
                     appendLine("SEARCH RESULT:")
+
                     appendLine("Success: true")
+
                     appendLine("Keyword: $keyword")
+
                     appendLine("Results: ${results.size}")
 
                     results.forEachIndexed { index, item ->
 
                         appendLine()
+
                         appendLine("Item ${index + 1}")
+
                         appendLine("Name: ${item.name}")
+
                         appendLine("Type: ${item.type}")
+
                         appendLine("Description: ${item.description}")
+
                         appendLine("Location: ${item.location}")
+
                         appendLine("Date: ${item.date}")
                     }
 
@@ -1281,7 +1483,9 @@ class ChatAgent : AppCompatActivity() {
         }
     }
 
+    // --------------------------------------------------
     // PROFILE UPDATE
+    // --------------------------------------------------
 
     private fun requestProfileUpdate(
         field: String,
@@ -1290,8 +1494,11 @@ class ChatAgent : AppCompatActivity() {
     ) {
 
         val normalizedField = when (field.lowercase()) {
+
             "name" -> "name"
+
             "phone", "phonenumber" -> "phone"
+
             else -> ""
         }
 
@@ -1312,7 +1519,9 @@ class ChatAgent : AppCompatActivity() {
         }
 
         pendingField = normalizedField
+
         pendingValue = value
+
         awaitingProfileConfirmation = true
 
         displayMessage(
@@ -1327,11 +1536,14 @@ class ChatAgent : AppCompatActivity() {
         )
     }
 
+    // --------------------------------------------------
     // EXECUTE PROFILE UPDATE
+    // --------------------------------------------------
 
     private fun executeProfileUpdate() {
 
         val field = pendingField ?: return
+
         val value = pendingValue ?: return
 
         awaitingProfileConfirmation = false
@@ -1345,6 +1557,7 @@ class ChatAgent : AppCompatActivity() {
                     when (field) {
 
                         "name" -> {
+
                             db.userDao().updateName(
                                 currentUserId,
                                 value
@@ -1352,6 +1565,7 @@ class ChatAgent : AppCompatActivity() {
                         }
 
                         "phone" -> {
+
                             db.userDao().updatePhoneNumber(
                                 currentUserId,
                                 value
@@ -1389,7 +1603,9 @@ class ChatAgent : AppCompatActivity() {
             } finally {
 
                 pendingField = null
+
                 pendingValue = null
+
                 awaitingProfileConfirmation = false
             }
         }
