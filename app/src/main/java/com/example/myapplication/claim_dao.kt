@@ -28,11 +28,30 @@ interface claim_dao {
     @Query("SELECT * FROM claims WHERE id = :claimId")
     suspend fun getClaimById(claimId: Int): Claim?
 
-    @Query("SELECT claims.* FROM claims JOIN items ON claims.itemId = items.id WHERE items.ownerUserId = :userId")
+    // Get all claims and found reports received by an item owner
+    @Query("""
+        SELECT claims.*
+        FROM claims
+        JOIN items ON claims.itemId = items.id
+        WHERE items.ownerUserId = :userId
+        ORDER BY claims.id DESC
+    """)
     suspend fun getClaimsForOwner(userId: Int): List<Claim>
 
-    @Query("UPDATE claims SET status = 'REJECTED' WHERE itemId = :itemId AND id != :claimId")
-    suspend fun rejectOther(itemId: Int,claimId: Int)
+    // Reject only other pending claims of the same type
+    @Query("""
+        UPDATE claims
+        SET status = 'REJECTED'
+        WHERE itemId = :itemId
+        AND claimType = :claimType
+        AND status = 'PENDING'
+        AND id != :claimId
+    """)
+    suspend fun rejectOther(
+        itemId: Int,
+        claimId: Int,
+        claimType: String
+    )
 
     @Update
     suspend fun updateClaim(claim: Claim)
@@ -42,4 +61,18 @@ interface claim_dao {
 
     @Delete
     suspend fun deleteClaim(claim: Claim)
+
+    // Check duplicate requests of the same type
+    @Query("""
+        SELECT * FROM claims
+        WHERE itemId = :itemId
+        AND claimantUserId = :userId
+        AND claimType = :claimType
+        LIMIT 1
+    """)
+    suspend fun getClaimByUserAndItem(
+        itemId: Int,
+        userId: Int,
+        claimType: String
+    ): Claim?
 }
