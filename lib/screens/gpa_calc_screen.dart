@@ -145,7 +145,7 @@ class _GpaScreenState extends State<GpaScreen> {
 
             // Grade Selection
             DropdownButtonFormField<String>(
-              value: selectedGrade,
+              initialValue: selectedGrade,
               decoration: const InputDecoration(
                 labelText: 'Grade',
                 border: OutlineInputBorder(),
