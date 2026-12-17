@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+
 <androidx.appcompat.widget.LinearLayoutCompat
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -7,97 +8,172 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#FFF9FC"
+    android:background="#F5F7FB"
+    android:fitsSystemWindows="true"
     tools:context=".ItemActivity">
-    <ImageButton
-        android:id="@+id/back_btn"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_back_button"
-        android:contentDescription="Back"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_arrow_back_blue" />
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp">
+
+        <ImageButton
+            android:id="@+id/back_btn"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_back_button"
+            android:contentDescription="Back"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back_blue" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="Item Details"
+            android:textColor="#172033"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <!-- Scrollable Content -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="20dp">
 
-        <androidx.appcompat.widget.LinearLayoutCompat
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:background="@drawable/bg_item_details_card"
+            android:padding="18dp">
 
+            <!-- Item Image -->
             <ImageView
                 android:id="@+id/iv_itemimage"
                 android:layout_width="match_parent"
-                android:layout_height="200dp"
-                android:layout_marginBottom="16dp"
-                android:scaleType="centerCrop"
+                android:layout_height="220dp"
+                android:layout_marginBottom="20dp"
+                android:background="#EAF1FB"
                 android:contentDescription="Item photo"
-                android:background="#EAF0F8" />
+                android:padding="0dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_item_placeholder" />
 
+            <!-- Item Name -->
             <TextView
                 android:id="@+id/tv_itemname"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                android:textColor="#254A91"
+                android:layout_marginBottom="20dp"
                 android:gravity="center"
-                android:layout_marginBottom="16dp" />
+                android:textColor="#172033"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                tools:text="Black Wallet" />
 
+            <!-- Details Title -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:text="Information"
+                android:textColor="#2878E5"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <!-- Description -->
             <TextView
                 android:id="@+id/tv_description"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:textSize="16sp" />
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_item_info"
+                android:padding="14dp"
+                android:textColor="#46536A"
+                android:textSize="15sp"
+                android:lineSpacingExtra="4dp"
+                tools:text="Description: A black leather wallet." />
 
+            <!-- Location -->
             <TextView
                 android:id="@+id/tv_location"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:textSize="16sp" />
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_item_info"
+                android:padding="14dp"
+                android:textColor="#46536A"
+                android:textSize="15sp"
+                tools:text="Location: Sohag University" />
 
+            <!-- Date -->
             <TextView
                 android:id="@+id/tv_date"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:textSize="16sp" />
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_item_info"
+                android:padding="14dp"
+                android:textColor="#46536A"
+                android:textSize="15sp"
+                tools:text="Date: 18 December 2026" />
 
+            <!-- Contact -->
             <TextView
                 android:id="@+id/tv_contact"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:textSize="16sp" />
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_item_info"
+                android:padding="14dp"
+                android:textColor="#46536A"
+                android:textSize="15sp"
+                tools:text="Contact: 01000000000" />
 
+            <!-- Item Type -->
             <TextView
                 android:id="@+id/tv_itemtype"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="20dp"
-                android:textSize="16sp" />
+                android:background="@drawable/bg_item_info"
+                android:padding="14dp"
+                android:textColor="#46536A"
+                android:textSize="15sp"
+                tools:text="Type: Found Item" />
 
+            <!-- Claim Button -->
             <Button
                 android:id="@+id/btnClaim"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="54dp"
                 android:layout_gravity="center"
-                android:text="Claim"
+                android:backgroundTint="#2878E5"
+                android:text="Claim This Item"
+                android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold"
-                android:backgroundTint="#1C6DE6" />
+                app:cornerRadius="14dp" />
 
-        </androidx.appcompat.widget.LinearLayoutCompat>
+        </LinearLayout>
+
     </ScrollView>
 
 </androidx.appcompat.widget.LinearLayoutCompat>
