@@ -15,6 +15,8 @@ import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class NotificationActivity : AppCompatActivity() {
 
@@ -81,6 +83,17 @@ class NotificationActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Handle system bars and screen insets
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        // Status bar
+        window.statusBarColor = Color.parseColor("#F5F7FB")
+        // Navigation bar
+        window.navigationBarColor = Color.parseColor("#303030")
+        // Dark icons on the light status bar
+        val windowController = WindowInsetsControllerCompat(window, window.decorView)
+        windowController.isAppearanceLightStatusBars = true
+        // White navigation icons on the dark navigation bar
+        windowController.isAppearanceLightNavigationBars = false
 
         setContentView(R.layout.activity_notification)
 
