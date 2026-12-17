@@ -22,7 +22,11 @@ interface claim_dao {
     @Query("SELECT * FROM claims WHERE itemId = :itemId")
     suspend fun getClaimsForItem(itemId: Int): List<Claim>
 
-    @Query("SELECT * FROM claims WHERE claimantUserId = :userId")
+    @Query("""
+            SELECT * FROM claims
+            WHERE claimantUserId = :userId
+            ORDER BY id DESC
+        """)
     suspend fun getClaimsByUser(userId: Int): List<Claim>
 
     @Query("SELECT * FROM claims WHERE id = :claimId")
