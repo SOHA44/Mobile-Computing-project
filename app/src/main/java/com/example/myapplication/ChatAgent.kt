@@ -421,6 +421,222 @@ class ChatAgent : AppCompatActivity() {
         }
     }
 
+    private suspend fun showMyClaimsSummary() {
+
+        try {
+
+            // Get only the current user's claims
+            val myClaims = withContext(Dispatchers.IO) {
+                db.claimDao().getClaimsByUser(currentUserId)
+            }
+
+            // Check if the user has submitted any requests
+            if (myClaims.isEmpty()) {
+                displayMessage(
+                    if (lastUserLanguage == "Arabic") {
+                        "لسه معندكش أي طلبات Claim أو Found Report."
+                    } else {
+                        "You haven't submitted any claims or found reports yet."
+                    },
+                    false
+                )
+                return
+            }
+
+            // Count requests by status
+            val pendingCount = myClaims.count {
+                it.status == "PENDING"
+            }
+
+            val acceptedCount = myClaims.count {
+                it.status == "ACCEPTED"
+            }
+
+            val rejectedCount = myClaims.count {
+                it.status == "REJECTED"
+            }
+
+            // Start building the summary
+            val summary = StringBuilder()
+
+            if (lastUserLanguage == "Arabic") {
+
+                summary.append("📋 ملخص طلباتك\n\n")
+                summary.append("إجمالي الطلبات: ${myClaims.size}\n")
+                summary.append("⏳ قيد الانتظار: $pendingCount\n")
+                summary.append("✅ مقبولة: $acceptedCount\n")
+                summary.append("❌ مرفوضة: $rejectedCount\n\n")
+                summary.append("تفاصيل الطلبات:\n")
+
+            } else {
+
+                summary.append("📋 Your Requests Summary\n\n")
+                summary.append("Total Requests: ${myClaims.size}\n")
+                summary.append("⏳ Pending: $pendingCount\n")
+                summary.append("✅ Accepted: $acceptedCount\n")
+                summary.append("❌ Rejected: $rejectedCount\n\n")
+                summary.append("Request Details:\n")
+            }
+
+            // Add details for each request
+            for (claim in myClaims) {
+
+                val item = withContext(Dispatchers.IO) {
+                    db.itemDao().getItemById(claim.itemId)
+                }
+
+                val itemName = item?.name ?: "Unknown Item"
+
+                val claimTypeName = if (claim.claimType == "FOUND_REPORT") {
+                    "Found Item Report"
+                } else {
+                    "Ownership Claim"
+                }
+
+                summary.append("\n--------------------\n")
+                summary.append("Claim ID: ${claim.id}\n")
+                summary.append("Item: $itemName\n")
+                summary.append("Type: $claimTypeName\n")
+                summary.append("Status: ${claim.status}\n")
+                summary.append("Message: ${claim.message}\n")
+            }
+
+            displayMessage(summary.toString(), false)
+
+        } catch (e: Exception) {
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "حصلت مشكلة أثناء تحميل طلباتك. حاولي مرة تانية."
+                } else {
+                    "Something went wrong while loading your requests. Please try again."
+                },
+                false
+            )
+        }
+    }
+
+
+    private suspend fun showClaimStatus(claimId: Int) {
+
+        try {
+
+            // Validate Claim ID
+            if (claimId <= 0) {
+                displayMessage(
+                    "Please provide a valid Claim ID.",
+                    false
+                )
+                return
+            }
+
+            // Get the claim from the database
+            val claim = withContext(Dispatchers.IO) {
+                db.claimDao().getClaimById(claimId)
+            }
+
+            // Check whether the claim exists
+            if (claim == null) {
+                displayMessage(
+                    if (lastUserLanguage == "Arabic") {
+                        "ملقتش طلب بالرقم ده."
+                    } else {
+                        "No request was found with this Claim ID."
+                    },
+                    false
+                )
+                return
+            }
+
+            // Make sure this claim belongs to the current user
+            if (claim.claimantUserId != currentUserId) {
+                displayMessage(
+                    if (lastUserLanguage == "Arabic") {
+                        "الطلب ده مش موجود ضمن طلباتك."
+                    } else {
+                        "This request does not belong to your account."
+                    },
+                    false
+                )
+                return
+            }
+
+            // Get the related item
+            val item = withContext(Dispatchers.IO) {
+                db.itemDao().getItemById(claim.itemId)
+            }
+
+            val itemName = item?.name ?: "Unknown Item"
+
+            val requestType = if (claim.claimType == "FOUND_REPORT") {
+                "Found Item Report"
+            } else {
+                "Ownership Claim"
+            }
+
+            val statusText = when (claim.status) {
+                "PENDING" -> if (lastUserLanguage == "Arabic") {
+                    "⏳ قيد الانتظار"
+                } else {
+                    "⏳ Pending"
+                }
+
+                "ACCEPTED" -> if (lastUserLanguage == "Arabic") {
+                    "✅ مقبول"
+                } else {
+                    "✅ Accepted"
+                }
+
+                "REJECTED" -> if (lastUserLanguage == "Arabic") {
+                    "❌ مرفوض"
+                } else {
+                    "❌ Rejected"
+                }
+
+                else -> claim.status
+            }
+
+            val result = if (lastUserLanguage == "Arabic") {
+
+                """
+            📋 تفاصيل طلبك
+
+            رقم الطلب: ${claim.id}
+            العنصر: $itemName
+            نوع الطلب: $requestType
+            الحالة: $statusText
+            الرسالة: ${claim.message}
+            """.trimIndent()
+
+            } else {
+
+                """
+            📋 Your Request Details
+
+            Claim ID: ${claim.id}
+            Item: $itemName
+            Request Type: $requestType
+            Status: $statusText
+            Message: ${claim.message}
+            """.trimIndent()
+            }
+
+            displayMessage(result, false)
+
+        } catch (e: Exception) {
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "حصلت مشكلة أثناء تحميل حالة الطلب."
+                } else {
+                    "Something went wrong while checking the request status."
+                },
+                false
+            )
+        }
+    }
+
+
     // REQUEST CONTROL
     private var requestInProgress = false
 
@@ -586,7 +802,48 @@ class ChatAgent : AppCompatActivity() {
         - Return SELECT_CLAIM_ITEM with its actual database ID.
         - Do not ask the user to type the ID.
         
-        14. CHAT
+        14. GET_MY_CLAIMS
+
+        The user wants to view a summary or list of their own
+        submitted ownership claims and found item reports.
+
+        Examples:
+        - "Show me all my claims."
+        - "What is the status of my requests?"
+        - "Show my claim summary."
+        - "وريني كل الطلبات اللي قدمتها."
+        - "عايزة أعرف ملخص طلباتي."
+
+        Rules:
+        - Return GET_MY_CLAIMS when the user asks to view
+          their submitted requests or a general summary.
+        - Do not ask for an item ID or claim ID.
+        - The application will retrieve the requests from the database.
+        - Never invent request details or statuses.
+        - Only the current user's requests may be displayed.
+        - Do not confuse received requests with requests submitted
+          by the current user.
+
+        
+        15. GET_CLAIM_STATUS
+
+        The user wants to check the status of one specific
+        ownership claim or found item report.
+
+        Rules:
+        - Return GET_CLAIM_STATUS when the user asks about
+          the status of a specific submitted request.
+        - claimId must be an integer.
+        - Ask the user for the Claim ID if it is missing.
+        - Never confuse claimId with itemId.
+        - Never invent or guess a claimId.
+        - The application will retrieve the request from the database.
+        - Only requests belonging to the current user may be checked.
+        - Never reveal another user's request details.
+        - Never invent or guess the request status.
+        - Valid statuses are PENDING, ACCEPTED, and REJECTED.
+
+        16. CHAT
         
         Normal conversation.
         
@@ -631,10 +888,11 @@ class ChatAgent : AppCompatActivity() {
           "date": "",
           "contactInfo": "",
           "itemId": -1,
+          "claimId": -1,
           "message": ""
         }
 
-        14. CHAT
+        16. CHAT
 
         Normal conversation.
 
@@ -680,6 +938,7 @@ class ChatAgent : AppCompatActivity() {
           "date": "",
           "contactInfo": "",
           "itemId": -1,
+          "claimId": -1,
           "message": ""
         }
     """.trimIndent()
@@ -1855,6 +2114,40 @@ class ChatAgent : AppCompatActivity() {
                         }
                     }
                 }
+                "GET_MY_CLAIMS" -> {
+
+                    lifecycleScope.launch {
+
+                        showMyClaimsSummary()
+
+                    }
+
+                }
+
+                "GET_CLAIM_STATUS" -> {
+
+                    val claimId = json.optInt("claimId", -1)
+
+                    if (claimId <= 0) {
+
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "من فضلك ابعتي رقم الطلب (Claim ID) عشان أقدر أراجع حالته."
+                            } else {
+                                "Please provide your Claim ID so I can check its status."
+                            },
+                            false
+                        )
+
+                    } else {
+
+                        lifecycleScope.launch {
+                            showClaimStatus(claimId)
+                        }
+
+                    }
+                }
+
 
 
                 else -> {
