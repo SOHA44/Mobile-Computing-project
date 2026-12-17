@@ -21,40 +21,56 @@ class ClaimActivity : AppCompatActivity() {
             return null
         }
 
+
         suspend fun submitClaim(
             item: Items,
             userId: Int,
             userName: String,
             message: String,
             claimDao: claim_dao,
-            notificationDao: NotificationDao
+            notificationDao: NotificationDao,
+            claimType: String = "OWNERSHIP_CLAIM"
         ) {
+            val isFoundReport = claimType == "FOUND_REPORT"
+
             val claim = Claim(
                 itemId = item.id,
                 claimantUserId = userId,
                 claimantName = userName,
-                message = message
+                message = message,
+                claimType = claimType
             )
 
             claimDao.insertClaim(claim)
 
+            // Notify the person who submitted the request
             val claimantNotification = NotificationEntity(
                 userId = userId,
-                title = "Claim Submitted Successfully",
-                message = "Your claim for '${item.name}' has been submitted. Please wait for the owner's response.",
-                type = "CLAIM_SUBMITTED",
+                title = if (isFoundReport) "Found Report Submitted" else "Claim Submitted Successfully",
+                message = if (isFoundReport) {
+                    "Your report that you found '${item.name}' has been submitted. Please wait for the owner's response."
+                } else {
+                    "Your ownership claim for '${item.name}' has been submitted. Please wait for the owner's response."
+                },
+                type = if (isFoundReport) "FOUND_REPORT_SUBMITTED" else "CLAIM_SUBMITTED",
                 itemId = item.id
             )
 
             notificationDao.insertNotification(claimantNotification)
 
+            // Notify the owner of the item
             val ownerNotification = NotificationEntity(
                 userId = item.ownerUserId,
-                title = "New Claim Request",
-                message = "$userName has requested your item: ${item.name}. Please review the request.",
-                type = "CLAIM_REQUEST",
+                title = if (isFoundReport) "Someone Found Your Item" else "New Ownership Claim",
+                message = if (isFoundReport) {
+                    "$userName reported finding your item: ${item.name}. Please review the report."
+                } else {
+                    "$userName submitted an ownership claim for your item: ${item.name}. Please review the claim."
+                },
+                type = if (isFoundReport) "FOUND_REPORT_REQUEST" else "CLAIM_REQUEST",
                 itemId = item.id
             )
+
             notificationDao.insertNotification(ownerNotification)
         }
 
