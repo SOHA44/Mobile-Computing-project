@@ -117,7 +117,7 @@ class HomeActivity : AppCompatActivity() {
 
         val profile =findViewById<View>(R.id.profile)
         val home =findViewById<View>(R.id.home)
-        val log_out = findViewById<View>(R.id.logout)
+        //val log_out = findViewById<View>(R.id.logout)
         val notification =findViewById<View>(R.id.notification)
         notificationBadge = findViewById(R.id.notificationBadge)
         val receivedClaims =findViewById<View>(R.id.receivedClaims)
@@ -161,15 +161,15 @@ class HomeActivity : AppCompatActivity() {
            startActivity(profileActivity)
         }
 
-        log_out.setOnClickListener {
-            val shared = getSharedPreferences("shared_per", MODE_PRIVATE)
-            val editor = shared.edit()
-            editor.putBoolean("isloggedin", false)
-            editor.apply()
-            val intent = Intent(this, sign_page::class.java)
-            startActivity(intent)
-            finish()
-        }
+//        log_out.setOnClickListener {
+//            val shared = getSharedPreferences("shared_per", MODE_PRIVATE)
+//            val editor = shared.edit()
+//            editor.putBoolean("isloggedin", false)
+//            editor.apply()
+//            val intent = Intent(this, sign_page::class.java)
+//            startActivity(intent)
+//            finish()
+//        }
 
         notification.setOnClickListener {
             val notificationIntent = Intent(this@HomeActivity, NotificationActivity::class.java)
