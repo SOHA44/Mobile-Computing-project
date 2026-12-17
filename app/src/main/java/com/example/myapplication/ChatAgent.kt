@@ -75,6 +75,352 @@ class ChatAgent : AppCompatActivity() {
     private var awaitingItemConfirmation = false
     private var pendingItemData = JSONObject()
 
+    // CLAIM STATE
+    private var awaitingClaimConfirmation = false
+    private var pendingClaimItemId = -1
+    private var pendingClaimMessage = ""
+    private var pendingClaimType = "OWNERSHIP_CLAIM"
+    private var claimSearchType = "found"
+    private var claimSearchResults: List<Items> = emptyList()
+
+
+    private suspend fun requestClaimSubmission(
+        itemId: Int,
+        message: String
+    ) {
+        // Save the received values
+        if (itemId > 0) {
+            pendingClaimItemId = itemId
+        }
+
+        if (message.isNotBlank()) {
+            pendingClaimMessage = message
+        }
+
+        // Validate claim type
+        if (pendingClaimType != "OWNERSHIP_CLAIM" &&
+            pendingClaimType != "FOUND_REPORT"
+        ) {
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "نوع الطلب غير صحيح. حاولي البحث عن العنصر مرة أخرى."
+                } else {
+                    "Invalid request type. Please search for the item again."
+                },
+                false
+            )
+            return
+        }
+
+        // Ask for item ID if missing
+        if (pendingClaimItemId <= 0) {
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "من فضلك اختاري العنصر الذي تريدين تقديم الطلب بشأنه."
+                } else {
+                    "Please select an item for your request."
+                },
+                false
+            )
+            return
+        }
+
+        // Ask for the message if missing
+        if (pendingClaimMessage.isBlank()) {
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    if (pendingClaimType == "FOUND_REPORT") {
+                        "من فضلك وضحي أين وكيف عثرتِ على هذا العنصر."
+                    } else {
+                        "من فضلك وضحي لماذا تعتقدين أن هذا العنصر يخصك."
+                    }
+                } else {
+                    if (pendingClaimType == "FOUND_REPORT") {
+                        "Please explain where and how you found this item."
+                    } else {
+                        "Please explain why you believe this item belongs to you."
+                    }
+                },
+                false
+            )
+            return
+        }
+
+        val item = withContext(Dispatchers.IO) {
+            db.itemDao().getItemById(pendingClaimItemId)
+        }
+
+        if (item == null) {
+            pendingClaimItemId = -1
+            pendingClaimMessage = ""
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "لم يتم العثور على هذا العنصر. اختاري عنصرًا من نتائج البحث."
+                } else {
+                    "This item was not found. Please select an item from the search results."
+                },
+                false
+            )
+            return
+        }
+
+        // Validate that the item type matches the requested operation
+        val expectedItemType = if (pendingClaimType == "FOUND_REPORT") {
+            "lost"
+        } else {
+            "found"
+        }
+
+        if (item.type.lowercase() != expectedItemType) {
+            pendingClaimItemId = -1
+            pendingClaimMessage = ""
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "نوع العنصر لا يتوافق مع نوع الطلب. من فضلك ابحثي واختاري العنصر الصحيح."
+                } else {
+                    "This item does not match the request type. Please search again and select the correct item."
+                },
+                false
+            )
+            return
+        }
+
+        // Prevent users from submitting requests for their own items
+        if (item.ownerUserId == currentUserId) {
+            pendingClaimItemId = -1
+            pendingClaimMessage = ""
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "لا يمكنك تقديم طلب على عنصر تملكينه."
+                } else {
+                    "You cannot submit a request for your own item."
+                },
+                false
+            )
+            return
+        }
+
+        // Check for an existing request of the same type
+        val existingClaim = withContext(Dispatchers.IO) {
+            db.claimDao().getClaimByUserAndItem(
+                pendingClaimItemId,
+                currentUserId,
+                pendingClaimType
+            )
+        }
+
+        if (existingClaim != null &&
+            existingClaim.status != "REJECTED"
+        ) {
+            pendingClaimItemId = -1
+            pendingClaimMessage = ""
+
+            displayMessage(
+                if (lastUserLanguage == "Arabic") {
+                    "لقد قدمتِ طلبًا بالفعل على هذا العنصر."
+                } else {
+                    "You have already submitted a request for this item."
+                },
+                false
+            )
+            return
+        }
+
+        // Wait for user's confirmation
+        awaitingClaimConfirmation = true
+
+        val isFoundReport = pendingClaimType == "FOUND_REPORT"
+
+        displayMessage(
+            if (lastUserLanguage == "Arabic") {
+                if (isFoundReport) {
+                    """
+                تأكدي من بيانات بلاغ العثور:
+
+                اسم العنصر: ${item.name}
+                رقم العنصر: ${item.id}
+
+                رسالتك:
+                $pendingClaimMessage
+
+                هل تريدين تأكيد إرسال البلاغ لصاحب العنصر؟
+                اكتبي Yes للتأكيد أو No للإلغاء.
+                """.trimIndent()
+                } else {
+                    """
+                تأكدي من بيانات المطالبة بالملكية:
+
+                اسم العنصر: ${item.name}
+                رقم العنصر: ${item.id}
+
+                رسالة المطالبة:
+                $pendingClaimMessage
+
+                هل تريدين تأكيد إرسال المطالبة؟
+                اكتبي Yes للتأكيد أو No للإلغاء.
+                """.trimIndent()
+                }
+            } else {
+                if (isFoundReport) {
+                    """
+                Please confirm your found item report:
+
+                Item: ${item.name}
+                Item ID: ${item.id}
+
+                Your message:
+                $pendingClaimMessage
+
+                Do you want to send this report to the owner?
+                Reply YES to confirm or NO to cancel.
+                """.trimIndent()
+                } else {
+                    """
+                Please confirm your ownership claim:
+
+                Item: ${item.name}
+                Item ID: ${item.id}
+
+                Your message:
+                $pendingClaimMessage
+
+                Do you want to submit this ownership claim?
+                Reply YES to confirm or NO to cancel.
+                """.trimIndent()
+                }
+            },
+            false
+        )
+    }
+
+
+
+
+    private suspend fun executeClaimSubmission() {
+
+        if (!awaitingClaimConfirmation || pendingClaimItemId <= 0) {
+            displayMessage("There is no pending request to confirm.", false)
+            return
+        }
+
+        try {
+            // Validate the request type
+            if (pendingClaimType != "OWNERSHIP_CLAIM" &&
+                pendingClaimType != "FOUND_REPORT"
+            ) {
+                awaitingClaimConfirmation = false
+                displayMessage("Invalid request type.", false)
+                return
+            }
+
+            // Make sure the message is not empty
+            if (pendingClaimMessage.isBlank()) {
+                awaitingClaimConfirmation = false
+                displayMessage("Please provide a message before submitting.", false)
+                return
+            }
+
+            // Get the item again from the database
+            val item = withContext(Dispatchers.IO) {
+                db.itemDao().getItemById(pendingClaimItemId)
+            }
+
+            if (item == null) {
+                awaitingClaimConfirmation = false
+                displayMessage("The item is unavailable.", false)
+                return
+            }
+
+            // Validate that the item type matches the request type
+            val expectedItemType = if (pendingClaimType == "FOUND_REPORT") {
+                "lost"
+            } else {
+                "found"
+            }
+
+            if (item.type.lowercase() != expectedItemType) {
+                awaitingClaimConfirmation = false
+                displayMessage("The item type does not match this request.", false)
+                return
+            }
+
+            // Prevent submitting a request for your own item
+            if (item.ownerUserId == currentUserId) {
+                awaitingClaimConfirmation = false
+                displayMessage("You cannot submit a request for your own item.", false)
+                return
+            }
+
+            // Check for an existing request of the same type
+            val existingClaim = withContext(Dispatchers.IO) {
+                db.claimDao().getClaimByUserAndItem(
+                    pendingClaimItemId,
+                    currentUserId,
+                    pendingClaimType
+                )
+            }
+
+            if (existingClaim != null &&
+                existingClaim.status != "REJECTED"
+            ) {
+                awaitingClaimConfirmation = false
+                displayMessage("You have already submitted a request for this item.", false)
+                return
+            }
+
+            // Get current user information
+            val user = withContext(Dispatchers.IO) {
+                db.userDao().getUser(currentUserId)
+            }
+
+            if (user == null) {
+                awaitingClaimConfirmation = false
+                displayMessage("Could not identify the current user.", false)
+                return
+            }
+
+            // Submit the request with its correct type
+            withContext(Dispatchers.IO) {
+                ClaimActivity.submitClaim(
+                    item = item,
+                    userId = currentUserId,
+                    userName = user.name,
+                    message = pendingClaimMessage,
+                    claimDao = db.claimDao(),
+                    notificationDao = db.notificationDao(),
+                    claimType = pendingClaimType
+                )
+            }
+
+            // Show the correct success message
+            val successMessage = if (pendingClaimType == "FOUND_REPORT") {
+                "Your found item report has been submitted successfully!"
+            } else {
+                "Your ownership claim has been submitted successfully!"
+            }
+
+            displayMessage(successMessage, false)
+
+            // Clear pending request data after successful submission
+            awaitingClaimConfirmation = false
+            pendingClaimItemId = -1
+            pendingClaimMessage = ""
+            pendingClaimType = "OWNERSHIP_CLAIM"
+            claimSearchType = "found"
+            claimSearchResults = emptyList()
+
+        } catch (e: Exception) {
+            awaitingClaimConfirmation = false
+            displayMessage(
+                "Something went wrong while submitting your request.",
+                false
+            )
+        }
+    }
+
     // REQUEST CONTROL
     private var requestInProgress = false
 
@@ -163,8 +509,132 @@ class ChatAgent : AppCompatActivity() {
         7. CANCEL_ADD_ITEM
 
         The user cancels adding the item.
+        
+        
+        8. SUBMIT_CLAIM
+        
+        The user wants to submit one of two request types:
+        
+        A. OWNERSHIP_CLAIM:
+        - The user lost an item and found a matching record in Found Items.
+        - The user wants to prove ownership and recover the item.
+        
+        B. FOUND_REPORT:
+        - The user found an item and found a matching record in Lost Items.
+        - The user wants to inform the owner that they found the item.
+        
+        Rules:
+        - itemId must be an integer.
+        - claimType must be either "OWNERSHIP_CLAIM" or "FOUND_REPORT".
+        - Ask for the item ID if it is missing.
+        - Ask for a claim message if it is missing.
+        - Never invent item IDs or claim messages.
+        - Never submit a claim yourself.
+        - Return SUBMIT_CLAIM when the user requests a claim or found report and provides the required information.
+        - Preserve the correct claimType throughout the operation.
+        
+        9. CONFIRM_CLAIM
+        
+        The user explicitly confirms the pending claim or found report.
+        
+        Rules:
+        - Use the current application state to identify the pending request.
+        - Never confirm if there is no pending request.
+        - Never interpret unclear messages as confirmation.
+        
+        10. CANCEL_CLAIM
+        
+        The user cancels the pending claim or found report.
+        
+        11. FIND_CLAIM_ITEM
+        
+        The user wants to find an item in Found Items to submit an OWNERSHIP_CLAIM.
+        
+        Rules:
+        - Ask for the item name or description if missing.
+        - Return FIND_CLAIM_ITEM with the keyword.
+        - Set claimType to "OWNERSHIP_CLAIM".
+        - Search results will be provided from the database.
+        - Never invent item records or IDs.
+        
+        12. FIND_LOST_ITEM_TO_REPORT
+        
+        The user found an item and wants to find its matching record in Lost Items to submit a FOUND_REPORT.
+        
+        Rules:
+        - Ask for the item name or description if missing.
+        - Return FIND_LOST_ITEM_TO_REPORT with the keyword.
+        - Set claimType to "FOUND_REPORT".
+        - Search results will be provided from the database.
+        - Never invent item records or IDs.
+        
+        13. SELECT_CLAIM_ITEM
+        
+        The user selects one item from the displayed claim search results.
+        
+        Rules:
+        - Use only an ID belonging to claimSearchResults in the current application state.
+        - Return SELECT_CLAIM_ITEM with the selected itemId.
+        - Preserve the claimType of the current search operation.
+        - If claimSearchType is "found", claimType must be "OWNERSHIP_CLAIM".
+        - If claimSearchType is "lost", claimType must be "FOUND_REPORT".
+        - Never invent or guess an item ID.
+        - If the selection is unclear, ask the user to clarify.
+        
+        When claimSearchResults is not empty:
+        - If the user selects an item by its displayed name or option number, identify the corresponding item from claimSearchResults.
+        - Return SELECT_CLAIM_ITEM with its actual database ID.
+        - Do not ask the user to type the ID.
+        
+        14. CHAT
+        
+        Normal conversation.
+        
+        CONVERSATION CONTEXT:
+        
+        The application provides the current pending operations and collected information.
+        
+        Understand the latest message using this context.
+        
+        Natural confirmations include:
+        yes, sure, go ahead, that's right,
+        تمام، أيوه، نفذ، موافق، نعم.
+        
+        Natural cancellations include:
+        no, cancel, never mind,
+        لا، مش عايز، خلاص الغي.
+        
+        Do not interpret unclear messages as confirmation.
+        
+        IMPORTANT:
+        - Never invent database records.
+        - Never claim success before the application confirms the operation.
+        - Never modify another user's data.
+        - Never ask for passwords.
+        - Preserve Arabic text exactly.
+        - Return only valid JSON.
+        - Do not use Markdown code fences.
+        
+        REQUIRED JSON FORMAT:
+        
+        {
+          "action": "CHAT",
+          "reply": "",
+          "keyword": "",
+          "field": "",
+          "value": "",
+          "name": "",
+          "type": "",
+          "claimType": "",
+          "description": "",
+          "location": "",
+          "date": "",
+          "contactInfo": "",
+          "itemId": -1,
+          "message": ""
+        }
 
-        8. CHAT
+        14. CHAT
 
         Normal conversation.
 
@@ -208,7 +678,9 @@ class ChatAgent : AppCompatActivity() {
           "description": "",
           "location": "",
           "date": "",
-          "contactInfo": ""
+          "contactInfo": "",
+          "itemId": -1,
+          "message": ""
         }
     """.trimIndent()
 
@@ -311,6 +783,60 @@ class ChatAgent : AppCompatActivity() {
             lastUserLanguage = detectLanguage(message)
 
             displayMessage(message, true)
+
+// Handle direct confirmation or cancellation of a pending claim
+            if (awaitingClaimConfirmation) {
+
+                val normalizedMessage = message.lowercase().trim()
+
+                val isConfirmation = normalizedMessage in setOf(
+                    "yes", "y", "confirm", "ok", "okay",
+                    "نعم", "أيوه", "ايوه", "اه", "أجل"
+                )
+
+                val isCancellation = normalizedMessage in setOf(
+                    "no", "n", "cancel",
+                    "لا", "لأ", "لا شكرا", "مش موافقه"
+                )
+
+                if (isConfirmation || isCancellation) {
+
+                    requestInProgress = true
+                    setLoadingState(true)
+
+                    lifecycleScope.launch {
+                        try {
+                            if (isConfirmation) {
+
+                                executeClaimSubmission()
+
+                            } else {
+
+                                awaitingClaimConfirmation = false
+                                pendingClaimItemId = -1
+                                pendingClaimMessage = ""
+                                pendingClaimType = "OWNERSHIP_CLAIM"
+                                claimSearchType = "found"
+                                claimSearchResults = emptyList()
+
+                                displayMessage(
+                                    if (lastUserLanguage == "Arabic") {
+                                        "تم إلغاء الطلب، ولم يتم حفظ أي بيانات."
+                                    } else {
+                                        "Your request has been cancelled. Nothing was saved."
+                                    },
+                                    false
+                                )
+                            }
+                        } finally {
+                            requestInProgress = false
+                            setLoadingState(false)
+                        }
+                    }
+
+                    return@setOnClickListener
+                }
+            }
 
             requestInProgress = true
 
@@ -466,6 +992,7 @@ class ChatAgent : AppCompatActivity() {
     // CURRENT APPLICATION STATE
     // --------------------------------------------------
 
+
     private fun getCurrentState(): String {
 
         val state = JSONObject()
@@ -481,19 +1008,50 @@ class ChatAgent : AppCompatActivity() {
 
         state.put("pendingItem", pendingItemData)
 
+        // Claim state
+        state.put(
+            "awaitingClaimConfirmation",
+            awaitingClaimConfirmation
+        )
+
+        state.put("pendingClaimItemId", pendingClaimItemId)
+        state.put("pendingClaimMessage", pendingClaimMessage)
+        state.put("pendingClaimType", pendingClaimType)
+        state.put("claimSearchType", claimSearchType)
+
+        // Claim search results
+        val claimCandidates = JSONArray()
+
+        claimSearchResults.forEach { item ->
+
+            val candidate = JSONObject()
+
+            candidate.put("id", item.id)
+            candidate.put("name", item.name)
+            candidate.put("description", item.description)
+            candidate.put("location", item.location)
+            candidate.put("type", item.type)
+
+            claimCandidates.put(candidate)
+        }
+
+        state.put("claimSearchResults", claimCandidates)
+
+        // Profile state
         state.put(
             "awaitingProfileConfirmation",
             awaitingProfileConfirmation
         )
 
         state.put("pendingProfileField", pendingField)
-
         state.put("pendingProfileValue", pendingValue)
 
+        // Response language
         state.put("responseLanguage", lastUserLanguage)
 
         return state.toString()
     }
+
 
     // --------------------------------------------------
     // GEMINI ACTION REQUEST
@@ -1142,6 +1700,163 @@ class ChatAgent : AppCompatActivity() {
                     )
                 }
 
+
+
+                "SUBMIT_CLAIM" -> {
+                    val itemId = json.optInt("itemId", -1)
+                    val message = json.optString("message", "").trim()
+                    val requestedType = json.optString("claimType", "")
+
+                    // Accept only the two supported claim types
+                    if (requestedType == "OWNERSHIP_CLAIM" ||
+                        requestedType == "FOUND_REPORT"
+                    ) {
+                        pendingClaimType = requestedType
+                        claimSearchType = if (requestedType == "FOUND_REPORT") {
+                            "lost"
+                        } else {
+                            "found"
+                        }
+                    }
+
+                    if (itemId > 0) {
+                        pendingClaimItemId = itemId
+                    }
+
+                    if (message.isNotBlank()) {
+                        pendingClaimMessage = message
+                    }
+
+                    lifecycleScope.launch {
+                        requestClaimSubmission(
+                            pendingClaimItemId,
+                            pendingClaimMessage
+                        )
+                    }
+                }
+
+                "CONFIRM_CLAIM" -> {
+                    if (awaitingClaimConfirmation) {
+                        lifecycleScope.launch {
+                            executeClaimSubmission()
+                        }
+                    } else {
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "لا يوجد طلب Claim معلّق لتأكيده."
+                            } else {
+                                "There is no pending claim to confirm."
+                            },
+                            false
+                        )
+                    }
+                }
+
+                "CANCEL_CLAIM" -> {
+                    if (awaitingClaimConfirmation) {
+                        awaitingClaimConfirmation = false
+                        pendingClaimItemId = -1
+                        pendingClaimMessage = ""
+                        pendingClaimType = "OWNERSHIP_CLAIM"
+
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "تم إلغاء الطلب، ولم يتم حفظ أي بيانات."
+                            } else {
+                                "Your request has been cancelled. Nothing was saved."
+                            },
+                            false
+                        )
+                    } else {
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "لا يوجد طلب Claim لإلغائه."
+                            } else {
+                                "There is no pending claim to cancel."
+                            },
+                            false
+                        )
+                    }
+                }
+
+                "FIND_CLAIM_ITEM" -> {
+                    val keyword = json.optString("keyword", "").trim()
+
+                    // Ownership claims search in Found Items
+                    pendingClaimType = "OWNERSHIP_CLAIM"
+                    claimSearchType = "found"
+
+                    if (keyword.isBlank()) {
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "ما اسم العنصر الذي تريدين إثبات ملكيته؟"
+                            } else {
+                                "What item would you like to claim ownership of?"
+                            },
+                            false
+                        )
+                    } else {
+                        searchClaimItems(keyword)
+                    }
+                }
+
+                "FIND_LOST_ITEM_TO_REPORT" -> {
+                    val keyword = json.optString("keyword", "").trim()
+
+                    // Found reports search in Lost Items
+                    pendingClaimType = "FOUND_REPORT"
+                    claimSearchType = "lost"
+
+                    if (keyword.isBlank()) {
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "ما اسم العنصر الذي عثرتِ عليه؟"
+                            } else {
+                                "What item did you find?"
+                            },
+                            false
+                        )
+                    } else {
+                        searchClaimItems(keyword)
+                    }
+                }
+
+                "SELECT_CLAIM_ITEM" -> {
+                    val selectedId = json.optInt("itemId", -1)
+
+                    val selectedItem = claimSearchResults.find {
+                        it.id == selectedId
+                    }
+
+                    if (selectedItem == null) {
+                        displayMessage(
+                            if (lastUserLanguage == "Arabic") {
+                                "من فضلك اختاري عنصرًا من نتائج البحث المعروضة."
+                            } else {
+                                "Please select an item from the displayed search results."
+                            },
+                            false
+                        )
+                    } else {
+                        pendingClaimItemId = selectedItem.id
+
+                        // Preserve the type of the current search operation
+                        pendingClaimType = if (claimSearchType == "lost") {
+                            "FOUND_REPORT"
+                        } else {
+                            "OWNERSHIP_CLAIM"
+                        }
+
+                        lifecycleScope.launch {
+                            requestClaimSubmission(
+                                selectedItem.id,
+                                ""
+                            )
+                        }
+                    }
+                }
+
+
                 else -> {
                     displayMessage(
                         reply.ifBlank { languageErrorMessage() },
@@ -1154,6 +1869,118 @@ class ChatAgent : AppCompatActivity() {
             displayMessage(languageErrorMessage(), false)
         }
     }
+
+
+    private fun searchClaimItems(keyword: String) {
+
+        lifecycleScope.launch {
+            try {
+                val results = withContext(Dispatchers.IO) {
+
+                    // Choose the correct list based on the claim flow
+                    val itemsToSearch = if (claimSearchType == "lost") {
+                        db.itemDao().getAllLostItems()
+                    } else {
+                        db.itemDao().getAllFoundItems()
+                    }
+
+                    val normalizedKeyword = normalizeArabicText(keyword)
+
+                    itemsToSearch.filter { item ->
+                        item.ownerUserId != currentUserId &&
+                                (
+                                        normalizeArabicText(item.name)
+                                            .contains(normalizedKeyword) ||
+
+                                                normalizeArabicText(item.description)
+                                                    .contains(normalizedKeyword) ||
+
+                                                normalizeArabicText(item.location)
+                                                    .contains(normalizedKeyword)
+                                        )
+                    }
+                }
+
+                claimSearchResults = results
+
+                val isFoundReport = claimSearchType == "lost"
+
+                if (results.isEmpty()) {
+                    displayMessage(
+                        if (lastUserLanguage == "Arabic") {
+                            if (isFoundReport) {
+                                "لم أجد بلاغات عن أشياء مفقودة تطابق بحثك. جربي اسمًا أو وصفًا آخر."
+                            } else {
+                                "لم أجد عناصر موجودة مطابقة للبحث. جربي اسمًا أو وصفًا آخر."
+                            }
+                        } else {
+                            if (isFoundReport) {
+                                "No matching lost items were found. Try another name or description."
+                            } else {
+                                "No matching found items were found. Try another name or description."
+                            }
+                        },
+                        false
+                    )
+                    return@launch
+                }
+
+                val resultText = buildString {
+
+                    appendLine(
+                        if (isFoundReport) {
+                            "LOST ITEM SEARCH RESULTS:"
+                        } else {
+                            "FOUND ITEM SEARCH RESULTS:"
+                        }
+                    )
+
+                    appendLine("Number of results: ${results.size}")
+
+                    results.forEachIndexed { index, item ->
+
+                        appendLine()
+                        appendLine("Option ${index + 1}")
+                        appendLine("Item ID: ${item.id}")
+                        appendLine("Name: ${item.name}")
+                        appendLine("Description: ${item.description}")
+                        appendLine("Location: ${item.location}")
+                        appendLine("Date: ${item.date}")
+                        appendLine("Type: ${item.type}")
+                    }
+
+                    appendLine()
+
+                    append(
+                        if (isFoundReport) {
+                            "Show these actual database results to the user. " +
+                                    "Ask which lost item they found. " +
+                                    "Do not invent items or IDs."
+                        } else {
+                            "Show these actual database results to the user. " +
+                                    "Ask which found item they want to claim. " +
+                                    "Do not invent items or IDs."
+                        }
+                    )
+                }
+
+                addMessage(resultText)
+
+            } catch (e: Exception) {
+
+                displayMessage(
+                    if (lastUserLanguage == "Arabic") {
+                        "حدث خطأ أثناء البحث عن العناصر."
+                    } else {
+                        "An error occurred while searching for items."
+                    },
+                    false
+                )
+            }
+        }
+    }
+
+
 
     // ADD ITEM
     // --------------------------------------------------
@@ -1221,15 +2048,20 @@ class ChatAgent : AppCompatActivity() {
             return
         }
 
+
         if (!ready) {
+
+            // The item details are complete.
+            // Wait for the user's confirmation before saving.
+            awaitingItemConfirmation = true
 
             displayMessage(
                 json.optString(
                     "reply",
                     if (lastUserLanguage == "Arabic") {
-                        "هل تريد حفظ بيانات العنصر؟"
+                        "جمعت بيانات العنصر. هل تريد حفظه؟"
                     } else {
-                        "Would you like me to save the item?"
+                        "I've collected the item details. Would you like me to save it?"
                     }
                 ),
                 false
