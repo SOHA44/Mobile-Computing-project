@@ -1,45 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F6FA">
+    android:background="#F5F7FB"
+    android:fitsSystemWindows="true">
 
+    <!-- Chat Header -->
     <LinearLayout
         android:id="@+id/chatHeader"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="18dp"
-        android:background="#1D2F7E"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
+        android:background="#2878E5"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="FindBack Assistant"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold"/>
+        <ImageView
+            android:layout_width="35dp"
+            android:layout_height="35dp"
+            android:src="@drawable/ic_ai_robot"
+            android:background="#2878E5"
 
-        <TextView
-            android:layout_width="wrap_content"
+            android:contentDescription="Assistant" />
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="How can I help you today?"
-            android:textColor="#DCE0F2"
-            android:textSize="14sp"/>
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="FindBack Assistant"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Your smart Lost &amp; Found helper"
+                android:textColor="#EAF1FF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
     </LinearLayout>
 
+    <!-- Quick Actions -->
     <HorizontalScrollView
         android:id="@+id/quickActionsScroll"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:background="#FFFFFF"
         android:scrollbars="none"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         app:layout_constraintTop_toBottomOf="@id/chatHeader"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -48,46 +75,76 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
 
             <Button
                 android:id="@+id/searchItemsButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Search Items"/>
+                android:layout_height="40dp"
+                android:text="Search Items"
+                android:textAllCaps="false"
+                android:textSize="12sp"
+                android:textColor="#2878E5"
+                app:backgroundTint="#EAF2FF"
+                app:cornerRadius="20dp" />
 
             <Button
                 android:id="@+id/claimHelpButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Claim Help"/>
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:text="Claim Help"
+                android:textAllCaps="false"
+                android:textSize="12sp"
+                android:textColor="#2878E5"
+                app:backgroundTint="#EAF2FF"
+                app:cornerRadius="20dp" />
 
             <Button
                 android:id="@+id/profileButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="My Profile"/>
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:text="My Profile"
+                android:textAllCaps="false"
+                android:textSize="12sp"
+                android:textColor="#2878E5"
+                app:backgroundTint="#EAF2FF"
+                app:cornerRadius="20dp" />
+
         </LinearLayout>
     </HorizontalScrollView>
 
+    <!-- Chat Messages -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chatRecyclerView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:padding="10dp"
+        android:clipToPadding="false"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:overScrollMode="never"
         app:layout_constraintTop_toBottomOf="@id/quickActionsScroll"
         app:layout_constraintBottom_toTopOf="@id/messageContainer"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"/>
+        app:layout_constraintEnd_toEndOf="parent" />
 
+    <!-- Message Input -->
     <LinearLayout
         android:id="@+id/messageContainer"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="10dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
         android:background="#FFFFFF"
+        android:elevation="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -97,19 +154,35 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="Ask me anything..."
-            android:inputType="textMultiLine|textCapSentences"
-            android:maxLines="4"
             android:minHeight="48dp"
-            android:padding="12dp"/>
+            android:maxHeight="110dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:background="#F1F4F9"
+            android:hint="Ask me anything..."
+            android:textColor="#172B4D"
+            android:textColorHint="#8290A5"
+            android:textSize="14sp"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLines="4"
+            android:gravity="center_vertical"
+            android:layout_marginEnd="8dp" />
 
         <Button
             android:id="@+id/sendButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Send"
-            android:backgroundTint="#1D2F7E"
-            android:textColor="#FFFFFF"/>
+            android:layout_width="52dp"
+            android:layout_height="48dp"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:text="➤"
+            android:textSize="20sp"
+            android:textColor="#FFFFFF"
+            android:gravity="center"
+            app:backgroundTint="#2878E5"
+            app:cornerRadius="16dp" />
+
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
