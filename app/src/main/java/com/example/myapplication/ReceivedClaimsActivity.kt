@@ -36,6 +36,7 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                         "claimantName" to claim.claimantName,
                         "message" to claim.message,
                         "status" to claim.status,
+                        "claimType" to claim.claimType,
                         "acceptData" to claim,
                         "rejectData" to claim
                     )
@@ -45,59 +46,89 @@ class ReceivedClaimsActivity : AppCompatActivity() {
             return list
         }
 
+
         suspend fun acceptClaim(
             claim: Claim,
             claimDao: claim_dao,
             notificationDao: NotificationDao
         ) {
+            // Get other pending claims of the same type only
             val otherPendingClaims = claimDao.getClaimsForItem(claim.itemId)
-                .filter { it.id != claim.id && it.status == "PENDING" }
+                .filter {
+                    it.id != claim.id &&
+                            it.status == "PENDING" &&
+                            it.claimType == claim.claimType
+                }
 
+            // Accept the selected request
             claimDao.updateClaimStatus(claim.id, "ACCEPTED")
 
-            claimDao.rejectOther(claim.itemId, claim.id)
+            // Only ownership claims compete with other ownership claims
+            if (claim.claimType == "OWNERSHIP_CLAIM") {
 
-            for (otherClaim in otherPendingClaims) {
-
-                val notification = NotificationEntity(
-                    userId = otherClaim.claimantUserId,
-                    title = "Claim Rejected",
-                    message = "Unfortunately, your claim for this item was rejected because another claim was accepted.",
-                    type = "CLAIM_REJECTED",
-                    itemId = otherClaim.itemId
+                claimDao.rejectOther(
+                    claim.itemId,
+                    claim.id,
+                    claim.claimType
                 )
 
-                notificationDao.insertNotification(notification)
+                for (otherClaim in otherPendingClaims) {
+                    val notification = NotificationEntity(
+                        userId = otherClaim.claimantUserId,
+                        title = "Claim Rejected",
+                        message = "Unfortunately, another ownership claim for this item was accepted.",
+                        type = "CLAIM_REJECTED",
+                        itemId = otherClaim.itemId
+                    )
+
+                    notificationDao.insertNotification(notification)
+                }
             }
+
+            // Notify the selected user
+            val isFoundReport = claim.claimType == "FOUND_REPORT"
 
             val acceptedNotification = NotificationEntity(
                 userId = claim.claimantUserId,
-                title = "Claim Accepted",
-                message = "Good news! Your claim for this item has been accepted.",
-                type = "CLAIM_ACCEPTED",
+                title = if (isFoundReport) "Found Report Accepted" else "Claim Accepted",
+                message = if (isFoundReport) {
+                    "Good news! The owner accepted your report that you found this item."
+                } else {
+                    "Good news! Your ownership claim for this item has been accepted."
+                },
+                type = if (isFoundReport) "FOUND_REPORT_ACCEPTED" else "CLAIM_ACCEPTED",
                 itemId = claim.itemId
             )
 
             notificationDao.insertNotification(acceptedNotification)
         }
 
+
+
         suspend fun rejectClaim(
             claim: Claim,
             claimDao: claim_dao,
             notificationDao: NotificationDao
-        ){
+        ) {
             claimDao.updateClaimStatus(claim.id, "REJECTED")
+
+            val isFoundReport = claim.claimType == "FOUND_REPORT"
 
             val notification = NotificationEntity(
                 userId = claim.claimantUserId,
-                title = "Claim Rejected",
-                message = "Unfortunately, your claim for this item has been rejected.",
-                type = "CLAIM_REJECTED",
+                title = if (isFoundReport) "Found Report Rejected" else "Claim Rejected",
+                message = if (isFoundReport) {
+                    "Unfortunately, your found item report was rejected."
+                } else {
+                    "Unfortunately, your ownership claim for this item has been rejected."
+                },
+                type = if (isFoundReport) "FOUND_REPORT_REJECTED" else "CLAIM_REJECTED",
                 itemId = claim.itemId
             )
 
             notificationDao.insertNotification(notification)
         }
+
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,8 +167,8 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                 this@ReceivedClaimsActivity,
                 list,
                 R.layout.item_claim,
-                arrayOf("photo", "itemName", "claimantName", "message", "status","acceptData","rejectData"),
-                intArrayOf(R.id.claimItemImage, R.id.claimItemName, R.id.claimantName, R.id.claimMessage, R.id.claimStatus,R.id.btnAccept,R.id.btnReject)
+                arrayOf("photo", "itemName", "claimType", "claimantName", "message", "status", "acceptData", "rejectData"),
+                intArrayOf(R.id.claimItemImage, R.id.claimItemName, R.id.claimType, R.id.claimantName, R.id.claimMessage, R.id.claimStatus, R.id.btnAccept, R.id.btnReject)
             )
 
             adapter.viewBinder = SimpleAdapter.ViewBinder{ view, value, _ ->
@@ -174,7 +205,7 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                         true
                     }
                     view.id == R.id.claimantName -> {
-                        (view as TextView).text = "Claimed by: $value"
+                        (view as TextView).text = "Submitted by: $value"
                         true
                     }
 
@@ -236,6 +267,18 @@ class ReceivedClaimsActivity : AppCompatActivity() {
                                 }
                             }
                         }
+                        true
+                    }
+                    view.id == R.id.claimType -> {
+                        val typeView = view as TextView
+                        val type = value as String
+
+                        typeView.text = when (type) {
+                            "OWNERSHIP_CLAIM" -> "Ownership Claim"
+                            "FOUND_REPORT" -> "Found Item Report"
+                            else -> "Unknown Request"
+                        }
+
                         true
                     }
 
