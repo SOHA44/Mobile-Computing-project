@@ -8,64 +8,93 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-    android:background="#F4F7FC"
+    android:background="#F5F7FB"
     android:padding="24dp"
     tools:context=".sign_page">
 
-    <TextView
-        android:id="@+id/txtappname"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="100dp"
-        android:text="ASU Lost &amp; Found"
-        android:textColor="#315B8A"
-        android:textSize="30sp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:layout_marginBottom="45dp">
+
+        <TextView
+            android:id="@+id/txtappname"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ASU FindBack"
+            android:textColor="#254A91"
+            android:textSize="32sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-black"
+            android:gravity="center" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Lost &amp; Found"
+            android:textColor="#718096"
+            android:textSize="17sp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/txtWelcome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Welcome Back!"
+        android:textColor="#25344A"
+        android:textSize="25sp"
         android:textStyle="bold"
         android:gravity="center" />
 
     <TextView
-        android:id="@+id/txtWelcome"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:text="Find what you've lost.&#10;Help others find their belongings."
-        android:textColor="#68778D"
-        android:textSize="16sp" />
-
+        android:layout_marginTop="12dp"
+        android:text="Find what you've lost.\nHelp others find their belongings."
+        android:textColor="#718096"
+        android:textSize="16sp"
+        android:lineSpacingExtra="5dp"
+        android:gravity="center" />
 
     <Button
         android:id="@+id/btnSignIn"
         android:layout_width="match_parent"
-        android:layout_height="55dp"
-        android:layout_marginTop="65dp"
-        android:backgroundTint="#315B8A"
+        android:layout_height="58dp"
+        android:layout_marginTop="55dp"
+        android:backgroundTint="#2878D0"
         android:text="Sign In"
+        android:textAllCaps="false"
         android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        app:cornerRadius="12dp" />
-
+        android:textSize="17sp"
+        android:textStyle="bold"
+        app:cornerRadius="14dp" />
 
     <Button
         android:id="@+id/btnSignUp"
         android:layout_width="match_parent"
-        android:layout_height="55dp"
-        android:layout_marginTop="20dp"
-        android:backgroundTint="#7FA2D3"
+        android:layout_height="58dp"
+        android:layout_marginTop="16dp"
+        android:backgroundTint="#E8F0FC"
         android:text="Create Account"
-        android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        app:cornerRadius="12dp" />
-
+        android:textAllCaps="false"
+        android:textColor="#2878D0"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        app:cornerRadius="14dp" />
 
     <TextView
         android:id="@+id/txtfooter"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="80dp"
+        android:layout_marginTop="55dp"
         android:text="Ain Shams University"
-        android:textColor="#68778D"
-        android:textSize="14sp" />
+        android:textColor="#8793A5"
+        android:textSize="13sp" />
 
 </androidx.appcompat.widget.LinearLayoutCompat>
-
