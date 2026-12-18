@@ -30,7 +30,6 @@ class ChatAgent : AppCompatActivity() {
 
     // GEMINI CONFIGURATION
     private val API_KEY = ""
-    
     private val MODEL = "gemini-3.5-flash-lite"
     private val GEMINI_URL =
         "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"

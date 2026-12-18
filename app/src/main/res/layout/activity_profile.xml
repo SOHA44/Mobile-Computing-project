@@ -30,7 +30,7 @@
                 android:orientation="horizontal"
                 android:paddingStart="24dp"
                 android:paddingEnd="20dp"
-                android:paddingTop="32dp"
+                android:paddingTop="50dp"
                 android:paddingBottom="32dp">
 
                 <com.google.android.material.imageview.ShapeableImageView
