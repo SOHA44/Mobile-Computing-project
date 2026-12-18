@@ -1,112 +1,139 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="#F7F8FC">
+    android:background="#F5F7FB"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
+        <!-- Header -->
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:text="Claim Item"
-            android:textColor="#172554"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="8dp" />
+            android:textColor="#254A91"
+            android:textSize="27sp"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="22dp"
             android:text="Submit a request if you believe this item belongs to you."
-            android:textColor="#64748B"
-            android:textSize="15sp"
-            android:layout_marginBottom="24dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Claiming item"
-            android:textColor="#172554"
-            android:textStyle="bold"
+            android:textColor="#7B8496"
             android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/tvClaimItem"
+        <!-- Claim Form Card -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="20dp"
-            android:padding="14dp"
-            android:background="#E8EDF7"
-            android:text="Loading item..."
-            android:textColor="#172554"
-            android:textSize="16sp" />
+            android:background="@drawable/bg_profile_card"
+            android:orientation="vertical"
+            android:padding="20dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Your name"
-            android:textColor="#172554"
-            android:textStyle="bold"
-            android:textSize="14sp" />
+            <!-- Item -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Claiming Item"
+                android:textColor="#263B60"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvClaimantName"
+            <TextView
+                android:id="@+id/tvClaimItem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_profile_input"
+                android:padding="15dp"
+                android:text="Loading item..."
+                android:textColor="#254A91"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <!-- Claimant Name -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Your Name"
+                android:textColor="#263B60"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvClaimantName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_profile_input"
+                android:padding="15dp"
+                android:text="Loading name..."
+                android:textColor="#254A91"
+                android:textSize="15sp" />
+
+            <!-- Claim Message -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Why is this item yours?"
+                android:textColor="#263B60"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etClaimMessage"
+                android:layout_width="match_parent"
+                android:layout_height="135dp"
+                android:layout_marginTop="9dp"
+                android:layout_marginBottom="22dp"
+                android:background="@drawable/bg_profile_input"
+                android:gravity="top"
+                android:hint="Describe a unique detail that can verify ownership..."
+                android:inputType="textMultiLine|textCapSentences"
+                android:padding="14dp"
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Submit -->
+            <Button
+                android:id="@+id/btnSubmitClaim"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:backgroundTint="#2878D0"
+                android:text="Submit Claim"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="15dp"
+                android:gravity="center"
+                android:text="Your request will be reviewed before the item is returned."
+                android:textColor="#8993A5"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="20dp"
-            android:padding="14dp"
-            android:background="#E8EDF7"
-            android:text="Loading name..."
-            android:textColor="#172554"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Why is this item yours?"
-            android:textColor="#172554"
-            android:textStyle="bold"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/etClaimMessage"
-            android:layout_width="match_parent"
-            android:layout_height="140dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="24dp"
-            android:gravity="top"
-            android:hint="Describe a unique detail that can verify ownership..."
-            android:inputType="textMultiLine|textCapSentences"
-            android:padding="12dp"
-            android:backgroundTint="#64748B" />
-
-        <Button
-            android:id="@+id/btnSubmitClaim"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:text="Submit Claim"
-            android:textAllCaps="false"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:backgroundTint="#1D4ED8"
-            android:textColor="#FFFFFF" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:text="Your request will be reviewed before the item is returned."
-            android:textColor="#64748B"
-            android:textSize="13sp" />
+            android:layout_height="15dp" />
 
     </LinearLayout>
+
 </ScrollView>
