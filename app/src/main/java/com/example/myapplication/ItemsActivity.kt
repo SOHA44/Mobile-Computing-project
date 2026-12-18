@@ -40,20 +40,73 @@ class ItemsActivity : AppCompatActivity() {
         ) { result ->
             if (result.resultCode == RESULT_OK && photoPath.isNotEmpty()) {
                 val bitmap = android.graphics.BitmapFactory.decodeFile(photoPath)
-                findViewById<ImageView>(R.id.imageView).setImageBitmap(bitmap)
+                if (bitmap != null) {
+                    findViewById<ImageView>(R.id.imageView).setImageBitmap(bitmap)
+                } else {
+                    photoPath = ""
+                    findViewById<ImageView>(R.id.imageView)
+                        .setImageResource(R.drawable.ic_item_placeholder)
+                }
+
             } else {
                 photoPath = ""
+                findViewById<ImageView>(R.id.imageView)
+                    .setImageResource(R.drawable.ic_item_placeholder)
             }
         }
+
     private val galleryLauncher =
         registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.GetContent()
         ) { uri ->
+
             if (uri != null) {
-                findViewById<ImageView>(R.id.imageView).setImageURI(uri)
-                photoPath = uri.toString()
+                lifecycleScope.launch {
+                    try {
+                        val savedPhotoPath = withContext(Dispatchers.IO) {
+
+                            val imageDirectory = java.io.File(filesDir, "item_images")
+                            if (!imageDirectory.exists()) {
+                                imageDirectory.mkdirs()
+                            }
+
+                            val imageFile = java.io.File.createTempFile(
+                                "ITEM_",
+                                ".jpg",
+                                imageDirectory
+                            )
+
+                            contentResolver.openInputStream(uri).use { input ->
+                                requireNotNull(input) { "Cannot open selected image" }
+
+                                java.io.FileOutputStream(imageFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+
+                            imageFile.absolutePath
+                        }
+
+                        photoPath = savedPhotoPath
+
+                        findViewById<ImageView>(R.id.imageView)
+                            .setImageURI(android.net.Uri.fromFile(java.io.File(savedPhotoPath)))
+
+                    } catch (e: Exception) {
+                        photoPath = ""
+                        findViewById<ImageView>(R.id.imageView)
+                            .setImageResource(R.drawable.ic_item_placeholder)
+
+                        Toast.makeText(
+                            this@ItemsActivity,
+                            "Failed to load image: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         }
+
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +136,7 @@ class ItemsActivity : AppCompatActivity() {
         val date = findViewById<EditText>(R.id.et_date)
         val contact = findViewById<EditText>(R.id.et_number)
         val image = findViewById<ImageView>(R.id.imageView)
+        image.setImageResource(R.drawable.ic_item_placeholder)
         val camera = findViewById<ImageButton>(R.id.imageButton)
         val gallery = findViewById<ImageButton>(R.id.gallery_btn)
         val save_button = findViewById<Button>(R.id.save_btn)
@@ -174,8 +228,7 @@ class ItemsActivity : AppCompatActivity() {
                         contact.text.clear()
                         typeGroup.clearCheck()
                         photoPath = ""
-                        image.setImageDrawable(null)
-
+                        image.setImageResource(R.drawable.ic_item_placeholder)
                     } catch (e: Exception) {
                         Toast.makeText(
                             this@ItemsActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()

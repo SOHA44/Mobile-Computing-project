@@ -52,12 +52,18 @@ class ItemActivity : AppCompatActivity() {
         val item_contact = findViewById<TextView>(R.id.tv_contact)
         val item_type = findViewById<TextView>(R.id.tv_itemtype)
         val item_image = findViewById<ImageView>(R.id.iv_itemimage)
+        item_image.setImageResource(R.drawable.ic_item_placeholder)
         val back=findViewById<ImageButton>(R.id.back_btn)
 
         val claimButton = findViewById<Button>(R.id.btnClaim)
 
 
         val itemId = intent.getIntExtra("itemId", -1)
+        if (itemId == -1) {
+            Toast.makeText(this, "Invalid item ID", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
         val userId = intent.getIntExtra("userId", -1)
         val userName = intent.getStringExtra("userName")
 
@@ -78,15 +84,39 @@ class ItemActivity : AppCompatActivity() {
             item_date.text = "Date: ${itemData.date}"
             item_contact.text = "Contact: ${itemData.contactInfo}"
             item_type.text = getItemTypeLabel(itemData.type)
+
             val photo = itemData.photo
-            if (photo.isNotEmpty()) {
-                if (photo.startsWith("content://")) {
-                    item_image.setImageURI(android.net.Uri.parse(photo))
-                } else {
-                    val bitmap = BitmapFactory.decodeFile(photo)
-                    item_image.setImageBitmap(bitmap)
+
+            item_image.setImageResource(R.drawable.ic_item_placeholder)
+
+            if (photo.isNotBlank()) {
+                try {
+                    val bitmap = if (
+                        photo.startsWith("content://") ||
+                        photo.startsWith("file://")
+                    ) {
+                        val uri = android.net.Uri.parse(photo)
+
+                        if (photo.startsWith("content://")) {
+                            contentResolver.openInputStream(uri)?.use {
+                                BitmapFactory.decodeStream(it)
+                            }
+                        } else {
+                            BitmapFactory.decodeFile(uri.path)
+                        }
+                    } else {
+                        BitmapFactory.decodeFile(photo)
+                    }
+
+                    if (bitmap != null) {
+                        item_image.setImageBitmap(bitmap)
+                    }
+
+                } catch (e: Exception) {
+                    item_image.setImageResource(R.drawable.ic_item_placeholder)
                 }
             }
+
 
             claimButton.setOnClickListener {
                 val claimIntent = Intent(this@ItemActivity, ClaimActivity::class.java)

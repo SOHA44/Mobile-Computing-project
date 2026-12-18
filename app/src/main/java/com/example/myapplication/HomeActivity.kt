@@ -54,20 +54,45 @@ class HomeActivity : AppCompatActivity() {
         adapter.viewBinder = SimpleAdapter.ViewBinder { view, value, _ ->
             when {
                 view is ImageView -> {
-                    val photo = value as String
+                    val photo = value?.toString()?.trim().orEmpty()
+
+                    // Default image first, especially when GridView reuses views
+                    view.setImageResource(R.drawable.ic_item_placeholder)
 
                     if (photo.isNotEmpty()) {
-                        if (photo.startsWith("content://")) {
-                            view.setImageURI(android.net.Uri.parse(photo))
-                        } else {
-                            val bitmap = BitmapFactory.decodeFile(photo)
-                            view.setImageBitmap(bitmap)
+                        try {
+                            if (photo.startsWith("content://") || photo.startsWith("file://")) {
+
+                                val uri = android.net.Uri.parse(photo)
+
+                                val bitmap = if (photo.startsWith("content://")) {
+                                    contentResolver.openInputStream(uri)?.use {
+                                        BitmapFactory.decodeStream(it)
+                                    }
+                                } else {
+                                    BitmapFactory.decodeFile(uri.path)
+                                }
+
+                                if (bitmap != null) {
+                                    view.setImageBitmap(bitmap)
+                                }
+
+                            } else {
+                                val bitmap = BitmapFactory.decodeFile(photo)
+
+                                if (bitmap != null) {
+                                    view.setImageBitmap(bitmap)
+                                }
+                            }
+
+                        } catch (e: Exception) {
+                            view.setImageResource(R.drawable.ic_item_placeholder)
                         }
-                    } else {
-                        view.setImageDrawable(null)
                     }
+
                     true
                 }
+
                 view.id == R.id.itemType -> {
                     val type = view as TextView
                     if (value == "lost") {
