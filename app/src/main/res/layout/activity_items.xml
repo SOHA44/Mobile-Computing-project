@@ -1,184 +1,292 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.appcompat.widget.LinearLayoutCompat
+<ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#FFF9FC">
-    <ImageButton
-        android:id="@+id/back_btn"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_back_button"
-        android:contentDescription="Back"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_arrow_back_blue"
-        />
+    android:background="#F5F7FB"
+    android:fillViewport="true">
 
-    <ScrollView
+    <androidx.appcompat.widget.LinearLayoutCompat
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
 
+        <!-- Back Button -->
+        <ImageButton
+            android:id="@+id/back_btn"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_back_button"
+            android:contentDescription="Back"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back_blue" />
+
+        <!-- Page Header -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Report an Item"
+            android:textColor="#254A91"
+            android:textSize="27sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="22dp"
+            android:text="Help your belongings find their way back."
+            android:textColor="#7B8496"
+            android:textSize="14sp" />
+
+        <!-- Form Card -->
         <androidx.appcompat.widget.LinearLayoutCompat
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/bg_profile_card"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:padding="18dp">
 
+            <!-- Item Type -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Report an Item"
-                android:textColor="#254A91"
-                android:textSize="26sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="6dp"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Help your belongings find their way back."
-                android:textColor="#77778A"
-                android:textSize="14sp"
-                android:layout_marginBottom="20dp"/>
+                android:text="What happened to the item?"
+                android:textColor="#263B60"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <RadioGroup
                 android:id="@+id/item_type_group"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="12dp">
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="18dp"
+                android:orientation="horizontal">
 
                 <RadioButton
                     android:id="@+id/found_btn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:buttonTint="#2878D0"
                     android:text="FOUND"
-                    android:textColor="#254A91"/>
+                    android:textColor="#254A91"
+                    android:textStyle="bold" />
 
                 <RadioButton
                     android:id="@+id/lost_btn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="28dp"
+                    android:buttonTint="#2878D0"
                     android:text="LOST"
                     android:textColor="#254A91"
-                    android:layout_marginStart="24dp"/>
+                    android:textStyle="bold" />
             </RadioGroup>
+
+            <!-- Item Name -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Item Name"
+                android:textColor="#263B60"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/etname"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Item name"
+                android:layout_height="52dp"
+                android:layout_marginTop="7dp"
+                android:layout_marginBottom="15dp"
+                android:background="@drawable/bg_profile_input"
+                android:hint="e.g. Black wallet"
                 android:inputType="textCapSentences"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:backgroundTint="#3978D4"/>
+                android:paddingHorizontal="14dp"
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Description -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Description"
+                android:textColor="#263B60"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/etdescription"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Description"
-                android:inputType="textCapSentences|textMultiLine"
-                android:minLines="2"
+                android:layout_height="110dp"
+                android:layout_marginTop="7dp"
+                android:layout_marginBottom="15dp"
+                android:background="@drawable/bg_profile_input"
                 android:gravity="top"
+                android:hint="Describe the item and any special details..."
+                android:inputType="textCapSentences|textMultiLine"
+                android:minLines="3"
                 android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:backgroundTint="#3978D4"/>
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Location -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Location"
+                android:textColor="#263B60"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/et_location"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Location"
+                android:layout_height="52dp"
+                android:layout_marginTop="7dp"
+                android:layout_marginBottom="15dp"
+                android:background="@drawable/bg_profile_input"
+                android:hint="Where was it lost or found?"
                 android:inputType="textCapSentences"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:backgroundTint="#3978D4"/>
+                android:paddingHorizontal="14dp"
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Date -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Date"
+                android:textColor="#263B60"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/et_date"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Choose date"
-                android:focusable="false"
+                android:layout_height="52dp"
+                android:layout_marginTop="7dp"
+                android:layout_marginBottom="15dp"
+                android:background="@drawable/bg_profile_input"
                 android:clickable="true"
-                android:inputType="none"
                 android:cursorVisible="false"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:backgroundTint="#3978D4"/>
+                android:focusable="false"
+                android:hint="Choose date"
+                android:inputType="none"
+                android:paddingHorizontal="14dp"
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Contact -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Contact Information"
+                android:textColor="#263B60"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <EditText
                 android:id="@+id/et_number"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Contact info"
+                android:layout_height="52dp"
+                android:layout_marginTop="7dp"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_profile_input"
+                android:hint="Your phone number"
                 android:inputType="phone"
-                android:padding="14dp"
-                android:layout_marginBottom="16dp"
-                android:backgroundTint="#3978D4"/>
+                android:paddingHorizontal="14dp"
+                android:textColor="#263B60"
+                android:textColorHint="#9AA4B5"
+                android:textSize="14sp" />
+
+            <!-- Photo Section -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Item Photo"
+                android:textColor="#263B60"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="Add a photo to help identify the item."
+                android:textColor="#8993A5"
+                android:textSize="12sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:layout_marginTop="14dp"
                 android:gravity="center"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp">
+                android:orientation="horizontal">
+
                 <ImageButton
                     android:id="@+id/imageButton"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:background="@drawable/bg_camera_button"
                     android:contentDescription="Take item photo"
-                    android:src="@drawable/outline_add_a_photo_24"
-                    android:backgroundTint="#E1EDFF"
-                    app:tint="#254A91"
+                    android:padding="14dp"
                     android:scaleType="centerInside"
-                    android:padding="12dp" />
+                    android:src="@drawable/outline_add_a_photo_24"
+                    app:tint="#2878D0" />
+
                 <ImageButton
                     android:id="@+id/gallery_btn"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:layout_marginStart="24dp"
-                    android:src="@android:drawable/ic_menu_gallery"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:layout_marginStart="22dp"
+                    android:background="@drawable/bg_camera_button"
                     android:contentDescription="Choose from gallery"
-                    android:backgroundTint="#E1EDFF"
-                    app:tint="#254A91"
+                    android:padding="14dp"
                     android:scaleType="centerInside"
-                    android:padding="12dp" />
+                    android:src="@android:drawable/ic_menu_gallery"
+                    app:tint="#2878D0" />
 
             </LinearLayout>
 
+            <!-- Selected Image -->
             <ImageView
                 android:id="@+id/imageView"
                 android:layout_width="match_parent"
                 android:layout_height="190dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="18dp"
-                android:scaleType="centerCrop"
+                android:layout_marginTop="16dp"
+                android:background="#EDF2F8"
                 android:contentDescription="Selected item photo"
-                android:background="#EAF0F8"/>
+                android:scaleType="centerCrop" />
 
+            <!-- Save Button -->
             <Button
                 android:id="@+id/save_btn"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="54dp"
+                android:layout_marginTop="22dp"
+                android:backgroundTint="#2878D0"
                 android:text="Save Item"
+                android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textStyle="bold"
-                android:layout_gravity="center"
-                android:backgroundTint="#2878D0"/>
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
-    </ScrollView>
 
-</androidx.appcompat.widget.LinearLayoutCompat>
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="12dp" />
+
+    </androidx.appcompat.widget.LinearLayoutCompat>
+
+</ScrollView>
