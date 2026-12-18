@@ -8,20 +8,16 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-   android:background="@color/white"
+    android:background="#F5F7FB"
     android:padding="24dp"
     tools:context=".Welcome_page">
-
-
-
 
     <TextView
         android:id="@+id/title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
         android:text="ASU FindBack"
-        android:textColor="#142B59"
+        android:textColor="#254A91"
         android:textSize="34sp"
         android:textStyle="bold"
         android:fontFamily="sans-serif-black"
@@ -30,53 +26,72 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="8dp"
         android:text="Lost &amp; Found"
-        android:textColor="#536B87"
-        android:textSize="25sp"
+        android:textColor="#718096"
+        android:textSize="19sp"
+        android:fontFamily="sans-serif-medium"
         android:gravity="center" />
 
     <ImageView
         android:id="@+id/asuLogo"
-        android:layout_width="120dp"
-        android:layout_height="120dp"
-        android:layout_marginTop="20dp"
-        android:src="@drawable/logo_asu"
+        android:layout_width="150dp"
+        android:layout_height="150dp"
+        android:layout_marginTop="32dp"
+        android:src="@drawable/asulogowithoutbackground"
         android:scaleType="fitCenter"
-        />
+        android:contentDescription="Ain Shams University Logo" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Welcome to ASU FindBack!\n
+        android:layout_marginTop="32dp"
+        android:text="Welcome to ASU FindBack!"
+        android:textColor="#25344A"
+        android:textSize="23sp"
+        android:textStyle="bold"
+        android:gravity="center" />
 
-We're here to help you reconnect with your belongings and make our campus a better place.\n
-Find it. Report it. Get it back!\n"
-        android:textColor="#536B87"
-        android:textSize="20sp"
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="We're here to help you reconnect with your belongings and make our campus a better place."
+        android:textColor="#718096"
+        android:textSize="16sp"
         android:gravity="center"
-        android:lineSpacingExtra="5dp" />
+        android:lineSpacingExtra="6dp" />
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Find it. Report it. Get it back!"
+        android:textColor="#2878D0"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:gravity="center" />
 
     <Button
         android:id="@+id/btngetstarted"
         android:layout_width="match_parent"
         android:layout_height="58dp"
-        android:layout_marginBottom="20dp"
+        android:layout_marginTop="36dp"
         android:text="Get Started  →"
-        android:textSize="18sp"
+        android:textSize="17sp"
         android:textStyle="bold"
+        android:textAllCaps="false"
         android:textColor="#FFFFFF"
-        android:backgroundTint="#315B8A"
-    />
+        android:backgroundTint="#2878D0"
+        app:cornerRadius="14dp" />
+
     <TextView
         android:id="@+id/txtfooter"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
         android:text="Ain Shams University"
-        android:textColor="#68778D"
-        android:textSize="14sp" />
+        android:textColor="#8793A5"
+        android:textSize="13sp" />
 
 </androidx.appcompat.widget.LinearLayoutCompat>
-
