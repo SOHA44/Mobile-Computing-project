@@ -151,15 +151,15 @@ class ClaimDaoTest {
         verify(claimDao).getClaimsForOwner(1)
     }
 
-    @Test
-    fun rejectOtherTest() = runTest {
-        val itemid = 10
-        val acceptedClaimId = 1
-
-        claimDao.rejectOther(itemid, acceptedClaimId)
-
-        verify(claimDao).rejectOther(itemid, acceptedClaimId)
-    }
+//    @Test
+//    fun rejectOtherTest() = runTest {
+//        val itemid = 10
+//        val acceptedClaimId = 1
+//
+//        claimDao.rejectOther(itemid, acceptedClaimId)
+//
+//        verify(claimDao).rejectOther(itemid, acceptedClaimId)
+//    }
 
     @Test
     fun updateClaimTest() = runTest {

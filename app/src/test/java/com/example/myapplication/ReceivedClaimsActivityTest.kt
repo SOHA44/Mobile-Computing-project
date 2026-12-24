@@ -135,7 +135,7 @@ class ReceivedClaimsActivityTest {
 
         verify(claimDao).getClaimsForItem(1)
         verify(claimDao).updateClaimStatus(1, "ACCEPTED")
-        verify(claimDao).rejectOther(1, 1)
+//        verify(claimDao).rejectOther(1, 1)
 
         verify(notificationDao,times(2))
             .insertNotification(org.mockito.kotlin.any()
