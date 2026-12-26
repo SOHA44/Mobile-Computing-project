@@ -112,9 +112,11 @@ class ReceivedClaimsActivity : AppCompatActivity() {
         val grid = findViewById<GridView>(R.id.gridReceivedClaims)
         val emptyMessage = findViewById<TextView>(R.id.tvEmptyClaims)
 
-        val userId = intent.getStringExtra("userId")
+        val sharedPreferences = getSharedPreferences("shared_per", MODE_PRIVATE)
+        val userId = sharedPreferences.getString("userId", "") ?: ""
 
-        if (userId == null) {
+
+        if (userId.isEmpty()) {
             finish()
             return
         }
