@@ -1,16 +1,15 @@
 package com.example.myapplication
-import androidx.room.Entity
-import androidx.room.PrimaryKey
 
-@Entity(tableName = "notifications")
+import com.google.firebase.firestore.PropertyName
+
 data class NotificationEntity(
-    @PrimaryKey(autoGenerate = true)
-    val id: Int = 0,
-    val userId: Int,
-    val title: String,
-    val message: String,
-    val type: String,
-    val itemId: Int? = null,
+    val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val message: String = "",
+    val type: String = "",
+    val itemId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val isRead: Boolean = false
+    @get:PropertyName("isRead") @set:PropertyName("isRead")
+    var isRead: Boolean = false
 )

@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -17,20 +18,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.firestore.ListenerRegistration
 
 class NotificationActivity : AppCompatActivity() {
 
     companion object{
-        suspend fun loadNotifications(
-            userId: Int,
-            notificationDao: NotificationDao
-        ): Pair<List<NotificationEntity>, Int> {
+        suspend fun loadNotifications(userId: String): Pair<List<NotificationEntity>, Int> {
+            val notifications = FirebaseManager.notifications
+                .whereEqualTo("userId", userId)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { it.toObject(NotificationEntity::class.java)?.copy(id = it.id) }
+                .sortedByDescending { it.createdAt }
 
-            val notifications = notificationDao.getNotificationsForUser(userId)
-
-            val unread = notificationDao.getUnreadCount(userId)
-
-            return Pair(notifications, unread)
+            return Pair(notifications, notifications.count { !it.isRead })
         }
 
         fun filterNotifications(
@@ -53,19 +56,22 @@ class NotificationActivity : AppCompatActivity() {
             }
         }
 
-        suspend fun markNotificationAsRead(
-            notificationId: Int,
-            userId: Int,
-            notificationDao: NotificationDao
-        ) {
-            notificationDao.markAsRead(notificationId, userId)
+        suspend fun markNotificationAsRead(notificationId: String) {
+            FirebaseManager.notifications.document(notificationId)
+                .update("isRead", true)
+                .await()
         }
 
-        suspend fun markAllNotificationsAsRead(
-            userId: Int,
-            notificationDao: NotificationDao
-        ) {
-            notificationDao.markAllAsRead(userId)
+        suspend fun markAllNotificationsAsRead(userId: String) {
+            val unread = FirebaseManager.notifications
+                .whereEqualTo("userId", userId)
+                .whereEqualTo("isRead", false)
+                .get()
+                .await()
+
+            val batch = FirebaseManager.db.batch()
+            unread.documents.forEach { batch.update(it.reference, "isRead", true) }
+            batch.commit().await()
         }
     }
 
@@ -77,9 +83,10 @@ class NotificationActivity : AppCompatActivity() {
     private lateinit var allButton: Button
     private lateinit var unreadButton: Button
 
-    private var userId: Int = -1
+    private var userId: String = ""
     private var userName: String = ""
     private var showUnreadOnly = false
+    private var notificationsListener: ListenerRegistration? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +104,7 @@ class NotificationActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_notification)
 
-        userId = intent.getIntExtra("userId", -1)
+        userId = intent.getStringExtra("userId")?: ""
         userName = intent.getStringExtra("userName") ?: ""
 
         val backButton = findViewById<ImageButton>(R.id.back_btn)
@@ -114,18 +121,15 @@ class NotificationActivity : AppCompatActivity() {
             lifecycleScope.launch {
 
                 // Mark notification as read
-                withContext(Dispatchers.IO) {
-                    val dao = AppDatabase.getInstance(applicationContext).notificationDao()
-
-                    markNotificationAsRead(
-                        notification.id,
-                        userId,
-                        dao
-                    )
+                try {
+                    markNotificationAsRead(notification.id)
+                } catch (e: Exception) {
+                    showError(e)
                 }
 
+
                 // Refresh unread count and list
-                loadNotifications()
+                // loadNotifications()   // the listener refreshes automatically
 
                 // Navigate to the appropriate screen
                 when (notification.type) {
@@ -185,15 +189,13 @@ class NotificationActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.markAllRead)
             .setOnClickListener {
 
-                if (userId == -1) return@setOnClickListener
-
+                if (userId.isEmpty()) return@setOnClickListener
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val dao = AppDatabase.getInstance(applicationContext).notificationDao()
-                        markAllNotificationsAsRead(userId, dao)
+                    try {
+                        markAllNotificationsAsRead(userId)
+                    } catch (e: Exception) {
+                        showError(e)
                     }
-
-                    loadNotifications()
                 }
             }
 
@@ -208,9 +210,18 @@ class NotificationActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        notificationsListener?.remove()
+    }
+
+    private fun showError(e: Exception) {
+        Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+    }
+
     private fun loadNotifications() {
 
-        if (userId == -1) {
+        if (userId.isEmpty()) {
             recyclerView.visibility = View.GONE
             emptyView.visibility = View.VISIBLE
             emptyView.text = "Unable to identify the current user."
@@ -218,39 +229,49 @@ class NotificationActivity : AppCompatActivity() {
             return
         }
 
-        lifecycleScope.launch {
+        notificationsListener?.remove()
+        notificationsListener = FirebaseManager.notifications
+            .whereEqualTo("userId", userId)
+            .addSnapshotListener { snapshot, error ->
 
-            val result = withContext(Dispatchers.IO) {
-                val dao = AppDatabase.getInstance(applicationContext)
-                    .notificationDao()
+                if (error != null || snapshot == null) {
+                    recyclerView.visibility = View.GONE
+                    emptyView.visibility = View.VISIBLE
+                    emptyView.text = "Error: ${error?.message}"
+                    return@addSnapshotListener
+                }
 
-                loadNotifications(userId, dao)
+                try {
+                    val allNotifications = snapshot.documents
+                        .mapNotNull { it.toObject(NotificationEntity::class.java)?.copy(id = it.id) }
+                        .sortedByDescending { it.createdAt }
+
+                    unreadCount.text = allNotifications.count { !it.isRead }.toString()
+
+                    val displayedNotifications = filterNotifications(
+                        allNotifications,
+                        showUnreadOnly
+                    )
+
+                    adapter.submitList(displayedNotifications)
+
+                    val isEmpty = displayedNotifications.isEmpty()
+
+                    emptyView.visibility =
+                        if (isEmpty) View.VISIBLE else View.GONE
+
+                    recyclerView.visibility =
+                        if (isEmpty) View.GONE else View.VISIBLE
+
+                    if (isEmpty) {
+                        emptyView.text = getEmptyMessage(showUnreadOnly)
+                    }
+                } catch (e: Exception) {
+                    recyclerView.visibility = View.GONE
+                    emptyView.visibility = View.VISIBLE
+                    emptyView.text = "Error: ${e.message}"
+                }
             }
-
-            val allNotifications = result.first
-            val unread = result.second
-
-            unreadCount.text = unread.toString()
-
-            val displayedNotifications = filterNotifications(
-                allNotifications,
-                showUnreadOnly
-            )
-
-            adapter.submitList(displayedNotifications)
-
-            val isEmpty = displayedNotifications.isEmpty()
-
-            emptyView.visibility =
-                if (isEmpty) View.VISIBLE else View.GONE
-
-            recyclerView.visibility =
-                if (isEmpty) View.GONE else View.VISIBLE
-
-            if (isEmpty) {
-                emptyView.text = getEmptyMessage(showUnreadOnly)
-            }
-        }
     }
 
     private fun updateFilterButtons() {
