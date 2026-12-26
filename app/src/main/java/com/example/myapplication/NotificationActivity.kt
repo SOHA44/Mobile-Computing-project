@@ -210,10 +210,7 @@ class NotificationActivity : AppCompatActivity() {
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        notificationsListener?.remove()
-    }
+
 
     private fun showError(e: Exception) {
         Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
@@ -221,57 +218,37 @@ class NotificationActivity : AppCompatActivity() {
 
     private fun loadNotifications() {
 
-        if (userId.isEmpty()) {
-            recyclerView.visibility = View.GONE
-            emptyView.visibility = View.VISIBLE
-            emptyView.text = "Unable to identify the current user."
-            unreadCount.text = "0"
-            return
-        }
+        if (userId.isEmpty()) return
 
         notificationsListener?.remove()
         notificationsListener = FirebaseManager.notifications
             .whereEqualTo("userId", userId)
             .addSnapshotListener { snapshot, error ->
-
                 if (error != null || snapshot == null) {
-                    recyclerView.visibility = View.GONE
                     emptyView.visibility = View.VISIBLE
-                    emptyView.text = "Error: ${error?.message}"
+                    emptyView.text = error?.message
                     return@addSnapshotListener
                 }
 
-                try {
-                    val allNotifications = snapshot.documents
-                        .mapNotNull { it.toObject(NotificationEntity::class.java)?.copy(id = it.id) }
-                        .sortedByDescending { it.createdAt }
+                val all = snapshot.documents
+                    .mapNotNull { it.toObject(NotificationEntity::class.java)?.copy(id = it.id) }
+                    .sortedByDescending { it.createdAt }
 
-                    unreadCount.text = allNotifications.count { !it.isRead }.toString()
+                unreadCount.text = all.count { !it.isRead }.toString()
 
-                    val displayedNotifications = filterNotifications(
-                        allNotifications,
-                        showUnreadOnly
-                    )
+                val displayed = filterNotifications(all, showUnreadOnly)
+                adapter.submitList(displayed)
 
-                    adapter.submitList(displayedNotifications)
-
-                    val isEmpty = displayedNotifications.isEmpty()
-
-                    emptyView.visibility =
-                        if (isEmpty) View.VISIBLE else View.GONE
-
-                    recyclerView.visibility =
-                        if (isEmpty) View.GONE else View.VISIBLE
-
-                    if (isEmpty) {
-                        emptyView.text = getEmptyMessage(showUnreadOnly)
-                    }
-                } catch (e: Exception) {
-                    recyclerView.visibility = View.GONE
-                    emptyView.visibility = View.VISIBLE
-                    emptyView.text = "Error: ${e.message}"
-                }
+                val isEmpty = displayed.isEmpty()
+                emptyView.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                recyclerView.visibility = if (isEmpty) View.GONE else View.VISIBLE
+                if (isEmpty) emptyView.text = getEmptyMessage(showUnreadOnly)
             }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        notificationsListener?.remove()
     }
 
     private fun updateFilterButtons() {
