@@ -14,8 +14,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.bumptech.glide.Glide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.w3c.dom.Text
 import java.io.File
@@ -26,10 +28,9 @@ class ProfileActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_profile)
 
-        val db= AppDatabase.getInstance(this)
-        val sharedPreferences =
-            getSharedPreferences("shared_per", MODE_PRIVATE)
-        val userId = sharedPreferences.getInt("userId", -1)
+        // val db= AppDatabase.getInstance(this)
+        val sharedPreferences = getSharedPreferences("shared_per", MODE_PRIVATE)
+        val userId = sharedPreferences.getString("userId", "") ?: ""
         var name: String ="";
         var email: String ="";
         var phoneNumber: String = "";
@@ -45,24 +46,20 @@ class ProfileActivity : AppCompatActivity() {
         val profImg = findViewById<ImageView>(R.id.UserImage)
 
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val user = db.userDao().getUser(userId)
-                if (user != null) {
-                    name = user.name
-                    email = user.email
-                    phoneNumber = user.phoneNumber
-                    faculty = user.faculty
+            try {
+                val user = FirebaseManager.users.document(userId).get().await()
+                    .toObject(User::class.java) ?: return@launch
 
-                    if (!user?.image.isNullOrEmpty()) {
-                        val uri = Uri.parse(user!!.image)
-                        profImg.setImageURI(uri)
-                    }
+                findViewById<TextView>(R.id.tvProfName).text = user.name
+                findViewById<TextView>(R.id.tvProfEmail).text = user.email
+                findViewById<TextView>(R.id.tvProfFaculty).text = user.faculty
+
+                if (!user.image.isNullOrEmpty()) {
+                    Glide.with(this@ProfileActivity).load(user.image).into(profImg)
                 }
-
+            } catch (e: Exception) {
+                Toast.makeText(this@ProfileActivity, e.message, Toast.LENGTH_LONG).show()
             }
-            findViewById<TextView>(R.id.tvProfName).text = name
-            findViewById<TextView>(R.id.tvProfEmail).text = email
-            findViewById<TextView>(R.id.tvProfFaculty).text = faculty
         }
 
 
@@ -106,12 +103,12 @@ class ProfileActivity : AppCompatActivity() {
             finish()
         }
         signOutBtn.setOnClickListener {
-            val editor = sharedPreferences.edit()
-            editor.putBoolean("isloggedin", false)
-            editor.apply()
-            val intent = Intent(this, sign_page::class.java)
+            FirebaseManager.auth.signOut()
+            sharedPreferences.edit().clear().apply()
+
+            val intent = Intent(this, SignActivity::class.java)
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             startActivity(intent)
-            finish()
         }
 
     }
