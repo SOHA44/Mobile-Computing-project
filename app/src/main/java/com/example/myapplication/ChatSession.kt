@@ -5,15 +5,16 @@ import org.json.JSONArray
 
 object ChatSession {
 
-    var currentUserId: Int = -1
+    // var currentUserId: Int = -1
+    var currentUserId: String = ""
 
     val messages = mutableListOf<ChatMessage>()
 
     var chatHistory = JSONArray()
 
-    fun initialize(userId: Int) {
+    // fun initialize(userId: Int) {
+    fun initialize(userId: String) {
 
-        // If another user logs in, start a new conversation.
         if (currentUserId != userId) {
 
             clear()
