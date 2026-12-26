@@ -19,17 +19,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.widget.Toast
+import com.bumptech.glide.Glide
+import kotlinx.coroutines.tasks.await
 
 
 class ItemActivity : AppCompatActivity() {
 
     companion object{
 
-        suspend fun loadItem(
-            itemId: Int,
-            itemsDao: ItemsDao
-        ): Items?{
-            return itemsDao.getItemById(itemId)
+        suspend fun loadItem(itemId: String): Items? {
+            val doc = FirebaseManager.items.document(itemId).get().await()
+            return doc.toObject(Items::class.java)?.copy(id = doc.id)
         }
 
         fun getItemTypeLabel(type: String): String {
@@ -44,7 +44,7 @@ class ItemActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_item)
-        val db= AppDatabase.getInstance(this)
+        // val db= AppDatabase.getInstance(this)
         val item_name = findViewById<TextView>(R.id.tv_itemname)
         val item_description = findViewById<TextView>(R.id.tv_description)
         val item_location = findViewById<TextView>(R.id.tv_location)
@@ -58,76 +58,52 @@ class ItemActivity : AppCompatActivity() {
         val claimButton = findViewById<Button>(R.id.btnClaim)
 
 
-        val itemId = intent.getIntExtra("itemId", -1)
-        if (itemId == -1) {
+        back.setOnClickListener { finish() }
+
+        val itemId = intent.getStringExtra("itemId")
+        if (itemId.isNullOrEmpty()) {
             Toast.makeText(this, "Invalid item ID", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
-        val userId = intent.getIntExtra("userId", -1)
-        val userName = intent.getStringExtra("userName")
-
-
+        val userId = FirebaseManager.auth.currentUser?.uid ?: ""
+        val userName = intent.getStringExtra("userName") ?: ""
 
         lifecycleScope.launch {
-            val itemData = withContext(Dispatchers.IO) {
-                loadItem(itemId, db.itemDao())
-            }
-            if (itemData == null) {
-                Toast.makeText(this@ItemActivity, "Item not found", Toast.LENGTH_SHORT).show()
-                finish()
-                return@launch
-            }
-            item_name.text = itemData.name
-            item_description.text = itemData.description
-            item_location.text = "Location: ${itemData.location}"
-            item_date.text = "Date: ${itemData.date}"
-            item_contact.text = "Contact: ${itemData.contactInfo}"
-            item_type.text = getItemTypeLabel(itemData.type)
-
-            val photo = itemData.photo
-
-            item_image.setImageResource(R.drawable.ic_item_placeholder)
-
-            if (photo.isNotBlank()) {
-                try {
-                    val bitmap = if (
-                        photo.startsWith("content://") ||
-                        photo.startsWith("file://")
-                    ) {
-                        val uri = android.net.Uri.parse(photo)
-
-                        if (photo.startsWith("content://")) {
-                            contentResolver.openInputStream(uri)?.use {
-                                BitmapFactory.decodeStream(it)
-                            }
-                        } else {
-                            BitmapFactory.decodeFile(uri.path)
-                        }
-                    } else {
-                        BitmapFactory.decodeFile(photo)
-                    }
-
-                    if (bitmap != null) {
-                        item_image.setImageBitmap(bitmap)
-                    }
-
-                } catch (e: Exception) {
-                    item_image.setImageResource(R.drawable.ic_item_placeholder)
+            try {
+                val itemData = loadItem(itemId)
+                if (itemData == null) {
+                    Toast.makeText(this@ItemActivity, "Item not found", Toast.LENGTH_SHORT).show()
+                    finish()
+                    return@launch
                 }
+
+                item_name.text = itemData.name
+                item_description.text = itemData.description
+                item_location.text = "Location: ${itemData.location}"
+                item_date.text = "Date: ${itemData.date}"
+                item_contact.text = "Contact: ${itemData.contactInfo}"
+                item_type.text = getItemTypeLabel(itemData.type)
+
+                Glide.with(this@ItemActivity)
+                    .load(itemData.photo.ifBlank { null })
+                    .placeholder(R.drawable.ic_item_placeholder)
+                    .fallback(R.drawable.ic_item_placeholder)
+                    .error(R.drawable.ic_item_placeholder)
+                    .into(item_image)
+
+                claimButton.setOnClickListener {
+                    val claimIntent = Intent(this@ItemActivity, ClaimActivity::class.java)
+                    claimIntent.putExtra("ITEM_ID", itemId)
+                    claimIntent.putExtra("USER_ID", userId)
+                    claimIntent.putExtra("USER_NAME", userName)
+                    startActivity(claimIntent)
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this@ItemActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
             }
-
-
-            claimButton.setOnClickListener {
-                val claimIntent = Intent(this@ItemActivity, ClaimActivity::class.java)
-                claimIntent.putExtra("ITEM_ID", itemId)
-                claimIntent.putExtra("USER_ID", userId)
-                claimIntent.putExtra("USER_NAME", userName)
-                startActivity(claimIntent)
-            }
-            back.setOnClickListener { finish() }
-
-
         }
+
+
     }
 }

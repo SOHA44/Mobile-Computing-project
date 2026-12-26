@@ -20,6 +20,7 @@ import android.app.DatePickerDialog
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import com.example.myapplication.Signinpage.Companion.validateInputs
+import kotlinx.coroutines.tasks.await
 import java.util.Calendar
 
 class ItemsActivity : AppCompatActivity() {
@@ -115,11 +116,11 @@ class ItemsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_items)
         val sharedPreferences =
             getSharedPreferences("shared_per", MODE_PRIVATE)
-        val userId = sharedPreferences.getInt("userId", -1)
+        val userId = sharedPreferences.getString("userId","")
 
-       //val userId = intent.getIntExtra("userId", -1)
+        //val userId = intent.getIntExtra("userId", -1)
 
-        if (userId == -1) {
+        if (userId==null) {
             Toast.makeText(this, "Invalid user ID", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -144,12 +145,12 @@ class ItemsActivity : AppCompatActivity() {
         val item_found=findViewById<RadioButton>(R.id.found_btn)
         val item_lost=findViewById<RadioButton>(R.id.lost_btn)
         var item_type="found"
-        val item_db = AppDatabase.getInstance(this)
+        //val item_db = AppDatabase.getInstance(this)
         val back=findViewById< ImageButton>(R.id.back_btn)
         date.setOnClickListener {
             val c = Calendar.getInstance()
             val dialog = DatePickerDialog(this, { _, year, month, day -> date.setText(String.format("%02d/%02d/%04d", day, month + 1, year))
-                }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)
+            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)
             )
             dialog.datePicker.maxDate = System.currentTimeMillis()
             dialog.show()
@@ -187,38 +188,58 @@ class ItemsActivity : AppCompatActivity() {
                 Toast.makeText(this, validationError, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-             else {
+            else {
+                save_button.isEnabled = false
 
                 lifecycleScope.launch {
                     try {
-                        withContext(Dispatchers.IO) {
+                        val doc = FirebaseManager.items.document()
 
-                            // Insert item and get its ID
-                            val insertedItemId = item_db.itemDao().insertItem(
-                                Items(
-                                    name = item_name,
-                                    description = item_description,
-                                    photo = photoPath,
-                                    date = item_date,
-                                    location = item_location,
-                                    contactInfo = item_contact,
-                                    ownerUserId = userId,
-                                    type = item_type
+                        var photoUrl = ""
+                        if (photoPath.isNotEmpty()) {
+                            photoUrl = withContext(Dispatchers.IO) {
+                                val bitmap = com.bumptech.glide.Glide.with(applicationContext)
+                                    .asBitmap()
+                                    .load(java.io.File(photoPath))
+                                    .centerInside()
+                                    .submit(800, 800)
+                                    .get()
+
+                                val output = java.io.ByteArrayOutputStream()
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, output)
+
+                                "data:image/jpeg;base64," + android.util.Base64.encodeToString(
+                                    output.toByteArray(), android.util.Base64.NO_WRAP
                                 )
-                            )
-
-                            // Create notification linked to the inserted item
-                            val notification = NotificationEntity(
-                                userId = userId,
-                                title = "Item Added Successfully",
-                                message = "Your $item_type item '$item_name' has been added successfully.",
-                                type = "ITEM_ADDED",
-                                itemId = insertedItemId.toInt()
-                            )
-
-                            // Save notification
-                            item_db.notificationDao().insertNotification(notification)
+                            }
                         }
+
+                        doc.set(
+                            Items(
+                                id = doc.id,
+                                name = item_name,
+                                description = item_description,
+                                photo = photoUrl,
+                                date = item_date,
+                                location = item_location,
+                                contactInfo = item_contact,
+                                ownerUserId = userId,
+                                type = item_type,
+                                resolved = false
+                            )
+                        ).await()
+
+                        FirebaseManager.notifications.add(
+                            hashMapOf(
+                                "userId" to userId,
+                                "title" to "Item Added Successfully",
+                                "message" to "Your $item_type item '$item_name' has been added successfully.",
+                                "type" to "ITEM_ADDED",
+                                "itemId" to doc.id,
+                                "isRead" to false,
+                                "createdAt" to System.currentTimeMillis()
+                            )
+                        ).await()
 
                         Toast.makeText(this@ItemsActivity, "Item saved successfully", Toast.LENGTH_SHORT).show()
                         name.text.clear()
@@ -230,8 +251,9 @@ class ItemsActivity : AppCompatActivity() {
                         photoPath = ""
                         image.setImageResource(R.drawable.ic_item_placeholder)
                     } catch (e: Exception) {
-                        Toast.makeText(
-                            this@ItemsActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@ItemsActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        save_button.isEnabled = true
                     }
                 }
             }
