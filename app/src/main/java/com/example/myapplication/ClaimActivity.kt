@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 class ClaimActivity : AppCompatActivity() {
@@ -24,54 +25,59 @@ class ClaimActivity : AppCompatActivity() {
 
         suspend fun submitClaim(
             item: Items,
-            userId: Int,
+            userId: String,
             userName: String,
             message: String,
-            claimDao: claim_dao,
-            notificationDao: NotificationDao,
             claimType: String = "OWNERSHIP_CLAIM"
         ) {
             val isFoundReport = claimType == "FOUND_REPORT"
+            val batch = FirebaseManager.db.batch()
 
-            val claim = Claim(
-                itemId = item.id,
-                claimantUserId = userId,
-                claimantName = userName,
-                message = message,
-                claimType = claimType
+            val claimDoc = FirebaseManager.claims.document()
+            batch.set(
+                claimDoc,
+                Claim(
+                    id = claimDoc.id,
+                    itemId = item.id,
+                    ownerUserId = item.ownerUserId,
+                    claimantUserId = userId,
+                    claimantName = userName,
+                    message = message,
+                    claimType = claimType
+                )
             )
 
-            claimDao.insertClaim(claim)
+            fun notify(toUserId: String, title: String, text: String, type: String) {
+                batch.set(
+                    FirebaseManager.notifications.document(),
+                    hashMapOf(
+                        "userId" to toUserId,
+                        "senderId" to userId,
+                        "title" to title,
+                        "message" to text,
+                        "type" to type,
+                        "itemId" to item.id,
+                        "isRead" to false,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                )
+            }
 
-            // Notify the person who submitted the request
-            val claimantNotification = NotificationEntity(
-                userId = userId,
-                title = if (isFoundReport) "Found Report Submitted" else "Claim Submitted Successfully",
-                message = if (isFoundReport) {
-                    "Your report that you found '${item.name}' has been submitted. Please wait for the owner's response."
-                } else {
-                    "Your ownership claim for '${item.name}' has been submitted. Please wait for the owner's response."
-                },
-                type = if (isFoundReport) "FOUND_REPORT_SUBMITTED" else "CLAIM_SUBMITTED",
-                itemId = item.id
+            notify(
+                userId,
+                if (isFoundReport) "Found Report Submitted" else "Claim Submitted Successfully",
+                "Your request for '${item.name}' has been submitted. Please wait for the owner's response.",
+                if (isFoundReport) "FOUND_REPORT_SUBMITTED" else "CLAIM_SUBMITTED"
+            )
+            notify(
+                item.ownerUserId,
+                if (isFoundReport) "Someone Found Your Item" else "New Ownership Claim",
+                if (isFoundReport) "$userName reported finding your item: ${item.name}."
+                else "$userName submitted an ownership claim for your item: ${item.name}.",
+                if (isFoundReport) "FOUND_REPORT_REQUEST" else "CLAIM_REQUEST"
             )
 
-            notificationDao.insertNotification(claimantNotification)
-
-            // Notify the owner of the item
-            val ownerNotification = NotificationEntity(
-                userId = item.ownerUserId,
-                title = if (isFoundReport) "Someone Found Your Item" else "New Ownership Claim",
-                message = if (isFoundReport) {
-                    "$userName reported finding your item: ${item.name}. Please review the report."
-                } else {
-                    "$userName submitted an ownership claim for your item: ${item.name}. Please review the claim."
-                },
-                type = if (isFoundReport) "FOUND_REPORT_REQUEST" else "CLAIM_REQUEST",
-                itemId = item.id
-            )
-
-            notificationDao.insertNotification(ownerNotification)
+            batch.commit().await()
         }
 
     }
@@ -86,10 +92,10 @@ class ClaimActivity : AppCompatActivity() {
         val messageInput = findViewById<EditText>(R.id.etClaimMessage)
         val submitButton = findViewById<Button>(R.id.btnSubmitClaim)
 
-        val itemId = intent.getIntExtra("ITEM_ID", -1)
-        val userId = intent.getIntExtra("USER_ID", -1)
+        val itemId = intent.getStringExtra("ITEM_ID")
+        val userId = intent.getStringExtra("USER_ID")
         val userName = intent.getStringExtra("USER_NAME")
-        if (itemId == -1 || userId == -1 || userName.isNullOrEmpty()) {
+        if (itemId.isNullOrEmpty() || userId == null || userName.isNullOrEmpty()) {
             Toast.makeText(this, "Missing information", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -97,8 +103,10 @@ class ClaimActivity : AppCompatActivity() {
         tvClaimantName.text = userName
 
         lifecycleScope.launch {
-            val item = withContext(Dispatchers.IO) {
-                AppDatabase.getInstance(this@ClaimActivity).itemDao().getItemById(itemId)
+            val item = try {
+                ItemActivity.loadItem(itemId)
+            } catch (e: Exception) {
+                null
             }
             if (item == null) {
                 Toast.makeText(this@ClaimActivity, "Item not found", Toast.LENGTH_SHORT).show()
@@ -122,18 +130,9 @@ class ClaimActivity : AppCompatActivity() {
                 submitButton.isEnabled = false
                 lifecycleScope.launch {
                     try {
-                        val db = AppDatabase.getInstance(this@ClaimActivity)
+                        // val db = AppDatabase.getInstance(this@ClaimActivity)
 
-                        withContext(Dispatchers.IO) {
-                            submitClaim(
-                                item,
-                                userId,
-                                userName,
-                                message.trim(),
-                                db.claimDao(),
-                                db.notificationDao()
-                            )
-                        }
+                        submitClaim(item, userId, userName, message.trim())
                         Toast.makeText(
                             this@ClaimActivity, "Claim submitted successfully", Toast.LENGTH_SHORT).show()
                         finish()
