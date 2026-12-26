@@ -104,8 +104,8 @@ class NotificationActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_notification)
 
-        userId = intent.getStringExtra("userId")?: ""
-        userName = intent.getStringExtra("userName") ?: ""
+        val sharedPreferences = getSharedPreferences("shared_per", MODE_PRIVATE)
+        userId = sharedPreferences.getString("userId", "") ?: ""
 
         val backButton = findViewById<ImageButton>(R.id.back_btn)
 
