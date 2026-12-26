@@ -10,9 +10,11 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+
 
 class Signuppage : AppCompatActivity() {
 
@@ -36,6 +38,9 @@ class Signuppage : AppCompatActivity() {
             }
             if (phone.length != 11) {
                 return "Please enter a valid phone number"
+            }
+            if (password.length < 6) {
+                return "Password must be at least 6 characters"
             }
             return null
         }
@@ -84,43 +89,36 @@ class Signuppage : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            lifecycleScope.launch(Dispatchers.IO) {
-                val user = AppDatabase.getInstance(this@Signuppage)
-                    .userDao()
-                    .validate(emailStr)
+            lifecycleScope.launch {
+                try {
+                    val result = FirebaseManager.auth
+                        .createUserWithEmailAndPassword(emailStr, passwordStr)
+                        .await()
+                    val uid = result.user!!.uid
 
-                if (user != null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            this@Signuppage,
-                            "User already exists",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    val newuser = User(
+                        id = uid,
+                        name = nameStr,
+                        email = emailStr,
+                        phoneNumber = phoneStr,
+                        faculty = facultyStr
+                    )
 
-                        val intent = Intent(this@Signuppage, Signinpage::class.java)
-                        startActivity(intent)
-                        finish()
-                    }
-                    return@launch
-                }
+                    FirebaseManager.users.document(uid).set(newuser).await()
 
-                val newuser = User(
-                    name = nameStr,
-                    email = emailStr,
-                    password = passwordStr,
-                    phoneNumber = phoneStr,
-                    faculty = facultyStr
-                )
+                    FirebaseManager.auth.signOut()
 
-                AppDatabase.getInstance(this@Signuppage)
-                    .userDao()
-                    .signUp(newuser)
-
-                withContext(Dispatchers.Main) {
                     Toast.makeText(this@Signuppage, "Sign up successful", Toast.LENGTH_SHORT).show()
-                    val signinIntent = Intent(this@Signuppage, Signinpage::class.java)
-                    startActivity(signinIntent)
+                    startActivity(Intent(this@Signuppage, Signinpage::class.java))
                     finish()
+
+                } catch (e: FirebaseAuthUserCollisionException) {
+                    Toast.makeText(this@Signuppage, "User already exists", Toast.LENGTH_SHORT).show()
+                    startActivity(Intent(this@Signuppage, Signinpage::class.java))
+                    finish()
+
+                } catch (e: Exception) {
+                    Toast.makeText(this@Signuppage, e.message, Toast.LENGTH_LONG).show()
                 }
             }
         }

@@ -8,9 +8,9 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import androidx.core.content.edit
 
 class Signinpage : AppCompatActivity() {
 
@@ -18,6 +18,9 @@ class Signinpage : AppCompatActivity() {
         fun validateInputs(email: String, password: String): String? {
             if (email.isEmpty() || password.isEmpty()) {
                 return "Please fill all the fields"
+            }
+            if (password.length < 6) {
+                return "Password must be at least 6 characters"
             }
             return null
         }
@@ -42,41 +45,34 @@ class Signinpage : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            lifecycleScope.launch(Dispatchers.IO) {
-                val user = AppDatabase.getInstance(this@Signinpage)
-                    .userDao()
-                    .signIn(userEmail, userPassword)
+            lifecycleScope.launch {
+                try {
+                    val result = FirebaseManager.auth
+                        .signInWithEmailAndPassword(userEmail, userPassword)
+                        .await()
 
-                withContext(Dispatchers.Main) {
-                    if (user != null) {
-                        Toast.makeText(
-                            this@Signinpage,
-                            "Sign in successful",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        val homeIntent = Intent(
-                            this@Signinpage,
-                            HomeActivity::class.java
-                        )
-                        homeIntent.putExtra("userId", user.id)
-                        homeIntent.putExtra("userName", user.name)
-                        val sharedPreferences =
-                            getSharedPreferences("shared_per", MODE_PRIVATE)
-                        val editor = sharedPreferences.edit()
-                        editor.putBoolean("isloggedin", true)
-                        editor.putInt("userId", user.id)
-                        editor.putString("userName", user.name)
-                        editor.apply()
+                    val uid = result.user!!.uid
+                    val doc = FirebaseManager.users.document(uid).get().await()
+                    val user = doc.toObject(User::class.java)
+                    val userName = user?.name ?: ""
+                    val sharedPreference =getSharedPreferences("shared_per", MODE_PRIVATE)
+                    val editor =sharedPreference.edit()
+                    editor.putBoolean("isloggedin", true)
 
-                        startActivity(homeIntent)
-                        finish()
-                    } else {
-                        Toast.makeText(
-                            this@Signinpage,
-                            "Invalid email or password",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    editor.putString("userId", uid)
+                    editor.putString("userName", userName)
+                    editor.apply()
+
+                    Toast.makeText(this@Signinpage, "Sign in successful", Toast.LENGTH_SHORT).show()
+
+                    val homeIntent = Intent(this@Signinpage, HomeActivity::class.java)
+                    homeIntent.putExtra("uid", uid)
+                    homeIntent.putExtra("userName", userName)
+                    startActivity(homeIntent)
+                    finish()
+
+                } catch (e: Exception) {
+                    Toast.makeText(this@Signinpage, "Invalid email or password", Toast.LENGTH_SHORT).show()
                 }
             }
         }

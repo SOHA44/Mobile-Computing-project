@@ -19,9 +19,9 @@ class Welcome_page : AppCompatActivity() {
             val shared_per = getSharedPreferences("shared_per", MODE_PRIVATE)
             val isloggedin = shared_per.getBoolean("isloggedin", false)
             if (isloggedin) {
-                val userId = shared_per.getInt("userId", -1)
+                val userId = shared_per.getString("userId", "") ?: ""
                 val userName = shared_per.getString("userName", "") ?: ""
-                if (userId != -1) {
+                if (userId.isNotEmpty()) {
                     val intent = Intent(this, HomeActivity::class.java)
                     intent.putExtra("userId", userId)
                     intent.putExtra("userName", userName)

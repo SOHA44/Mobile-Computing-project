@@ -1,8 +1,7 @@
-
 package com.example.myapplication
 
 import android.content.Intent
-import android.net.Uri
+// import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -16,11 +15,20 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import android.util.Base64
+import com.bumptech.glide.Glide
+import com.google.firebase.auth.EmailAuthProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 class UpdateProfileActivity : AppCompatActivity() {
 
-    private lateinit var db: AppDatabase
-    private var userId = -1
+    // private lateinit var db: AppDatabase
+    // private var userId = -1
+    private var userId = ""
 
     private lateinit var profileImage: ImageView
 
@@ -30,16 +38,39 @@ class UpdateProfileActivity : AppCompatActivity() {
 
         if (uri != null) {
 
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
 
-                lifecycleScope.launch {
+            lifecycleScope.launch {
 
-                    db.userDao().updateImage(userId,uri.toString())
+                // db.userDao().updateImage(userId,uri.toString())
+                // profileImage.setImageURI(uri)
+                try {
+                    // Storage is not available, so save a small Base64 image
+                    val image = withContext(Dispatchers.IO) {
+                        val bitmap = Glide.with(applicationContext)
+                            .asBitmap()
+                            .load(uri)
+                            .centerInside()
+                            .submit(500, 500)
+                            .get()
+
+                        val output = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 60, output)
+
+                        "data:image/jpeg;base64," +
+                                Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    }
+
+                    FirebaseManager.users.document(userId).update("image", image).await()
                     profileImage.setImageURI(uri)
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@UpdateProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
+            }
 
         }
     }
@@ -59,12 +90,18 @@ class UpdateProfileActivity : AppCompatActivity() {
         val submitButton = findViewById<Button>(R.id.btnSubmit)
         val profileBtn = findViewById<ImageButton>(R.id.btnProfileImg)
 
-        db = AppDatabase.getInstance(this)
+        // db = AppDatabase.getInstance(this)
 
-        val sharedPreferences =
-            getSharedPreferences("shared_per", MODE_PRIVATE)
+        // val sharedPreferences =
+        //     getSharedPreferences("shared_per", MODE_PRIVATE)
 
-        userId = sharedPreferences.getInt("userId", -1)
+        // userId = sharedPreferences.getInt("userId", -1)
+        userId = FirebaseManager.auth.currentUser?.uid ?: ""
+
+        if (userId.isEmpty()) {
+            finish()
+            return
+        }
 
         profileImage = findViewById(R.id.profileImage)
 
@@ -74,13 +111,21 @@ class UpdateProfileActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
 
-            val user = db.userDao().getUser(userId)
+            // val user = db.userDao().getUser(userId)
+            try {
+                val user = FirebaseManager.users.document(userId).get().await()
+                    .toObject(User::class.java)
 
-            if (!user?.image.isNullOrEmpty()) {
+                if (!user?.image.isNullOrEmpty()) {
 
-                val uri = Uri.parse(user!!.image)
+                    // val uri = Uri.parse(user!!.image)
 
-                    profileImage.setImageURI(uri)
+                    //     profileImage.setImageURI(uri)
+                    Glide.with(this@UpdateProfileActivity).load(user!!.image).into(profileImage)
+                }
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@UpdateProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -94,8 +139,9 @@ class UpdateProfileActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
 
-                val user = db.userDao().getUser(userId)
-                val password = user?.password
+                // val user = db.userDao().getUser(userId)
+                // val password = user?.password
+                val authUser = FirebaseManager.auth.currentUser ?: return@launch
 
                 val newName = findViewById<EditText>(R.id.etUpdateName).text.toString().trim()
                 val oldPassword = findViewById<EditText>(R.id.etCurrentPassword).text.toString().trim()
@@ -103,7 +149,8 @@ class UpdateProfileActivity : AppCompatActivity() {
                 val newPassword = findViewById<EditText>(R.id.etNewPassword).text.toString().trim()
                 val confirmPassword = findViewById<EditText>(R.id.etConfirmPassword).text.toString().trim()
 
-                if (oldPassword.isNotEmpty() && oldPassword != password) {
+                // if (oldPassword.isNotEmpty() && oldPassword != password) {
+                if (oldPassword.isNotEmpty() && !isPasswordCorrect(oldPassword)) {
 
                     Toast.makeText(
                         this@UpdateProfileActivity,
@@ -129,7 +176,14 @@ class UpdateProfileActivity : AppCompatActivity() {
                     else {
 
                         if (newPassword == confirmPassword) {
-                            db.userDao().updatePassword(userId, newPassword)
+                            // db.userDao().updatePassword(userId, newPassword)
+                            try {
+                                authUser.updatePassword(newPassword).await()
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    this@UpdateProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                                return@launch
+                            }
                         }
 
                         else {
@@ -145,12 +199,20 @@ class UpdateProfileActivity : AppCompatActivity() {
                     }
                 }
 
-                if (newName.isNotEmpty()) {
-                    db.userDao().updateName(userId, newName)
-                }
+                try {
+                    if (newName.isNotEmpty()) {
+                        // db.userDao().updateName(userId, newName)
+                        FirebaseManager.users.document(userId).update("name", newName).await()
+                    }
 
-                if (newPhoneNumber.isNotEmpty()) {
-                    db.userDao().updatePhoneNumber(userId, newPhoneNumber)
+                    if (newPhoneNumber.isNotEmpty()) {
+                        // db.userDao().updatePhoneNumber(userId, newPhoneNumber)
+                        FirebaseManager.users.document(userId).update("phoneNumber", newPhoneNumber).await()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@UpdateProfileActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                    return@launch
                 }
 
                 Toast.makeText(
@@ -164,6 +226,19 @@ class UpdateProfileActivity : AppCompatActivity() {
                 startActivity(intent)
                 finish()
             }
+        }
+    }
+
+    // Firebase checks the current password by re-authenticating
+    private suspend fun isPasswordCorrect(password: String): Boolean {
+        val user = FirebaseManager.auth.currentUser ?: return false
+        val email = user.email ?: return false
+
+        return try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 }
